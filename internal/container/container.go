@@ -12,6 +12,7 @@ import (
 	"github.com/PlayingPossumHiss/possum_chat/internal/infra/clients/kick_chat_api"
 	"github.com/PlayingPossumHiss/possum_chat/internal/infra/clients/vk_play_live_api"
 	"github.com/PlayingPossumHiss/possum_chat/internal/service/app_updater"
+	"github.com/PlayingPossumHiss/possum_chat/internal/service/auction"
 	vote "github.com/PlayingPossumHiss/possum_chat/internal/service/election"
 	"github.com/PlayingPossumHiss/possum_chat/internal/service/hooks"
 	"github.com/PlayingPossumHiss/possum_chat/internal/service/hooks/text"
@@ -40,6 +41,7 @@ import (
 type Container struct {
 	// сервисы
 	configService       *settings.Service
+	auctionService      *auction.Service
 	messageQueueService *message_queue.Service
 	scrapers            map[entity.Source]Scraper
 	languageProvider    *language_provider.LanguageProvider
@@ -411,6 +413,15 @@ func (c *Container) getMessageQueueService() (*message_queue.Service, error) {
 	return c.messageQueueService, nil
 }
 
+func (c *Container) getAuctionService() *auction.Service {
+	if c.auctionService != nil {
+		return c.auctionService
+	}
+
+	c.auctionService = auction.New()
+	return c.auctionService
+}
+
 func (c *Container) getHookService() (*hooks.Service, error) {
 	if c.hooks != nil {
 		return c.hooks, nil
@@ -430,6 +441,7 @@ func (c *Container) getHookService() (*hooks.Service, error) {
 		[]entity.Hook{
 			voter,
 			texter,
+			c.getAuctionService(),
 		},
 	)
 	c.hooks = hooksService

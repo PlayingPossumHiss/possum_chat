@@ -8,6 +8,7 @@ type Message struct {
 	User      string
 	Content   []MessageContentItem
 	CreatedAt time.Time
+	Sum       *int64
 }
 
 // TODO: возможно сделать как one of в protobuf, ну да ладно

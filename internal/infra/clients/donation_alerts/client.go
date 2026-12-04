@@ -102,6 +102,7 @@ func (c *Client) onDonation(
 			Source:    entity.SourceDonationAlerts,
 			User:      donationMsg.Username,
 			CreatedAt: c.clock.Now(),
+			Sum:       &donationMsg.Sum,
 			Content: []entity.MessageContentItem{
 				{
 					Type: entity.MessageContentItemTypeText,
