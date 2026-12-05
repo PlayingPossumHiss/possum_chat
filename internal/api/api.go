@@ -8,20 +8,22 @@ import (
 )
 
 type Api struct {
-	service        *gin.Engine
-	port           int
-	getStyleUC     GetStyleUC
-	listMessagesUC ListMessagesUC
-	onlineGetter   OnlineGetter
-	screenTitle    ScreenTitle
-	voter          Voter
-	auctionService AuctionService
+	service            *gin.Engine
+	port               int
+	getStyleUC         GetStyleUC
+	listMessagesUC     ListMessagesUC
+	bottomTextWidgetUC BottomTextWidgetUC
+	onlineGetter       OnlineGetter
+	screenTitle        ScreenTitle
+	voter              Voter
+	auctionService     AuctionService
 }
 
 func New(
 	port int,
 	getStyleUC GetStyleUC,
 	listMessagesUC ListMessagesUC,
+	bottomTextWidgetUC BottomTextWidgetUC,
 	onlineGetter OnlineGetter,
 	screenTitle ScreenTitle,
 	voter Voter,
@@ -41,14 +43,15 @@ func New(
 		gin.Recovery(),
 	)
 	api := &Api{
-		service:        service,
-		getStyleUC:     getStyleUC,
-		listMessagesUC: listMessagesUC,
-		onlineGetter:   onlineGetter,
-		screenTitle:    screenTitle,
-		auctionService: auctionService,
-		voter:          voter,
-		port:           port,
+		service:            service,
+		getStyleUC:         getStyleUC,
+		listMessagesUC:     listMessagesUC,
+		bottomTextWidgetUC: bottomTextWidgetUC,
+		onlineGetter:       onlineGetter,
+		screenTitle:        screenTitle,
+		auctionService:     auctionService,
+		voter:              voter,
+		port:               port,
 	}
 
 	service.GET("/css/custom_style.css", api.cssCustomStyleCss)

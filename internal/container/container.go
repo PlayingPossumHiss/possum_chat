@@ -33,6 +33,7 @@ import (
 	"github.com/PlayingPossumHiss/possum_chat/internal/use_case/list_messages"
 	"github.com/PlayingPossumHiss/possum_chat/internal/use_case/run_watch_scrapers"
 	"github.com/PlayingPossumHiss/possum_chat/internal/use_case/send_test_messages"
+	"github.com/PlayingPossumHiss/possum_chat/internal/use_case/widget_bottom_text"
 	utils_time "github.com/PlayingPossumHiss/possum_chat/internal/utils/time"
 	"github.com/go-co-op/gocron/v2"
 	"github.com/google/uuid"
@@ -253,6 +254,7 @@ func (c *Container) getSelfApi() (*api.Api, error) {
 		config.Port,
 		styleGetter,
 		messageLister,
+		widget_bottom_text.New(texter, c.getAuctionService()),
 		onlineScrapers,
 		texter,
 		voter,
