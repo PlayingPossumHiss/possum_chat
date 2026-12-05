@@ -36,6 +36,7 @@ func New(
 			"/api/v1/logging_status",
 			"/api/v1/widget_content",
 			"/api/v1/auction/incoming_variants",
+			"/api/v1/auction/variants",
 		),
 		gin.Recovery(),
 	)
@@ -85,6 +86,9 @@ func New(
 	service.StaticFile("auction_app.html", "./static/auction_app.html")
 	service.StaticFile("js/auction_app.js", "./static/js/auction_app.js")
 	service.StaticFile("css/auction_app.css", "./static/css/auction_app.css")
+	service.StaticFile("auction_wheel.html", "./static/auction_wheel.html")
+	service.StaticFile("js/auction_wheel.js", "./static/js/auction_wheel.js")
+	service.StaticFile("css/auction_wheel.css", "./static/css/auction_wheel.css")
 	service.StaticFile("widget.html", "./static/widget.html")
 	service.Static("/img", "./static/img")
 

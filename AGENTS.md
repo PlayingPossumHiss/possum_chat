@@ -107,6 +107,9 @@ All served by gin in `internal/api/api.go` (release mode). Routes:
 | `GET /auction_app.html` | static | auction operator page (variants + incoming donations, see [Auction](#auction)) |
 | `GET /js/auction_app.js` | static | auction page JS (Vue 2 + Bootstrap 5 grid, HTML5 drag-and-drop) |
 | `GET /css/auction_app.css` | static | auction page style (column widths, drop-target highlight) |
+| `GET /auction_wheel.html` | static | auction wheel page (variants with chances, wheel, controls — see [Auction](#auction)) |
+| `GET /js/auction_wheel.js` | static | wheel page JS (SVG wheel, spin animation) |
+| `GET /css/auction_wheel.css` | static | wheel page style (30/50/20 grid, rotor transform) |
 | `GET /widget.html` | static | poll widget page |
 | `GET /js/widget.js` | static | poll widget JS |
 | `GET /css/widget.css` | static | poll widget style |
@@ -226,7 +229,7 @@ Donation-driven auction: incoming donations become *incoming variants* (`auction
 
 ### Auction operator page (`/auction_app.html`)
 
-Vue 2 + Bootstrap 5 (both from jsdelivr, so the page needs internet) + plain XHR via `js/common.js`. No nav menu; opened by direct URL. Two columns: variants (≈70 %) and incoming donations (≈30 %).
+Vue 2 + Bootstrap 5 (both from jsdelivr, so the page needs internet) + plain XHR via `js/common.js`. A small `nav-pills` bar at the top links the two auction pages (`Донаты` ⇄ `Колесо`), outside the Vue root. Two columns: variants (≈70 %) and incoming donations (≈30 %).
 
 - Money is stored in **kopecks**; the page shows/accepts rubles with kopecks (`500.00 ₽`), parsed from the string without floats (`parseSum`, `formatSum`).
 - **Variants** table: `id`, `name` (read-only — the service cannot rename a variant), `sum` inline input (Enter/blur), a `+` input for an increment, and a delete button. Both the inline sum and the increment are applied the same way: the page computes the delta, `POST /incoming_variant` with `{name, sum: delta}`, then `POST /incoming_to_variant` with `{incoming_id, to_variant: id}`. The service only adds sums, so a sum can only be **increased**; a smaller value is rejected with an error banner and reverted.
@@ -234,6 +237,20 @@ Vue 2 + Bootstrap 5 (both from jsdelivr, so the page needs internet) + plain XHR
 - **Incoming** table is polled every **200 ms** (`ListIncomingVariants`): `name`, `sum`, "✓" (→ `AddIncomingToVariant` with `to_variant = 0`, i.e. a new variant) and "✕" (→ `DeleteIncomingVariant`). Rows are `draggable`; dropping on a variant row calls `AddIncomingToVariant` with that variant `id`. A transient incoming created for an increment may flash in this list for one poll before it is merged.
 - **Countdown timer** above the incoming table is **browser-only** (state lives in `auction_app.js`, nothing on the server): `ЧЧ:ММ:СС` display, `Запуск` / `Стоп` / `+1` / `+5` / `+10` (minutes). While stopped the display is an `<input type="time" step="1">`; `+N` only adds time (stopped or running) and never starts. Reaching `00:00:00` just stops it. The countdown is recomputed on each 200 ms tick from an absolute `endsAt = Date.now() + remaining` (`ceil`), so a throttled background tab does not drift. Lost on page refresh by design.
 - Files: `static/auction_app.html`, `static/js/auction_app.js`, `static/css/auction_app.css`.
+
+### Probability model and the wheel page (`/auction_wheel.html`)
+
+- `internal/service/auction/variants_scale.go` is the single source of truth for the roll. Each non-out variant with `Sum > 0` gets a cumulative `chanceLevel`; `chooseWinner` draws `rand.Float64()` and picks the segment.
+  - **Simple** (`variantsInRunWithChance`, used by `ChooseWinner`): weight `sum_i / Σsum` — the more money, the higher the chance to win.
+  - **Knockout** (`variantsInRunWithReversedChance`, used by `OutOneVariant`): weight `(1 − sum_i/Σsum) / (n − 1)` — the less money, the higher the chance to be knocked out.
+- `Service.Chances` does **not** exist and there is no `/chances` endpoint (it was removed as display-only). The wheel page computes chances on the frontend in `calculateChances` (`static/js/auction_wheel.js`) by **mirroring these formulas exactly** — Simple: `sum_i / Σsum` over `sum > 0`; Knockout: `(1 − sum_i/Σsum) / (n − 1)` over `sum > 0 && !is_out`, with `n == 1 → 1`. If you change `variants_scale.go`, update `calculateChances` in lockstep, otherwise the wheel will silently diverge from the roll.
+- **Known quirk (intentionally left as is):** `variantsInRunWithChance` filters only `Sum == 0`, not `IsOut`, so in Simple mode an out variant could still be drawn. The UI avoids this by calling `ResetOuts` whenever the wheel mode is switched while any variant is out — so in Simple mode there are never out variants. Do not rely on `ChooseWinner` skipping outs if you use it outside the wheel page.
+- The wheel page is browser-only (Vue 2 + Bootstrap 5 from CDN, no server state besides the auction itself). It shares the `Донаты` ⇄ `Колесо` nav bar with `/auction_app.html`; `body` is a flex column so the grid takes the height left under the nav. CSS grid `30% / 50% / 20%`:
+  - **Left:** variants table `name | sum | chance`; `is_out` rows are struck through. Chance column follows the current mode.
+  - **Center:** SVG wheel. Sectors are ordered by `id` clockwise from 12 o'clock, width = `chance × 360°`; only variants with `chance > 0` are drawn (so out variants disappear in Knockout mode); a single variant is a full `<circle>`. Labels (name along the radius, flipped on the left half) only for sectors `> 5 %`. The wheel lives in a `.wheel-box` with two stacked SVGs of the same `viewBox="-115 -115 230 230"`: the **rotor `<svg>`** (sectors) is rotated via the CSS `transform` property, and a static **overlay `<svg>`** holds the needle and hub. **Rotate the `<svg>` element, never an inner `<g>`**: for an `<svg>` in HTML `transform-origin: 50% 50%` is unambiguously the box center, whereas Chromium resolves the same `50% 50%` on a `<g>` with `transform-box: view-box` as `115px 115px` from the local origin (the bottom-right of the wheel), so the wheel pivoted off-center (measured: 124 px shift at 45°).
+  - **Right:** mode toggle, `seconds` input (default 5, clamped 1–60), `Вращать`, `Сброс` (`ResetOuts`). Result text under the wheel.
+- **Spin flow:** controls lock → the API is called immediately (`ChooseWinner` in Simple, `OutOneVariant` in Knockout) but the returned `id` is withheld → the rotor gets `rotation += 5 × 360° + δ`, where `δ` puts the sector's mid-angle (± 40 % of its half-width, random jitter) under the needle, animated with `transition: transform Ns cubic-bezier(0.15,0.7,0.1,1)` → after `N` seconds (`setTimeout`, not `transitionend`) the result is revealed, the highlight is set, and the lists/wheel are rebuilt. Variants are polled every 500 ms (chances are recomputed locally from them), but polling is **skipped while spinning** so an out variant is not struck through before the wheel stops.
+- Files: `static/auction_wheel.html`, `static/js/auction_wheel.js`, `static/css/auction_wheel.css`.
 
 ## Sources
 
