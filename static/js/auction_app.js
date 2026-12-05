@@ -78,6 +78,28 @@ function createApp() {
                 }
             },
 
+            applyName: function(variant) {
+                const name = variant.nameInput.trim();
+                if (name === "") {
+                    showError("Название не может быть пустым");
+                    variant.nameInput = variant.name;
+                    return;
+                }
+
+                if (name === variant.name) {
+                    variant.nameInput = variant.name;
+                    return;
+                }
+
+                callApi(API + "/variant/" + variant.id + "/rename", "POST", {name: name}, function() {
+                    variant.name = name;
+                    variant.nameInput = name;
+                }, function(xhr) {
+                    variant.nameInput = variant.name;
+                    onError(xhr);
+                });
+            },
+
             applySum: function(variant) {
                 const newKopecks = parseSum(variant.sumInput);
                 if (newKopecks === null) {
@@ -189,6 +211,7 @@ function createApp() {
         callApi(API + "/variant/" + variant.id + "/add_sum", "POST", {delta: delta}, function(xhr) {
             variant.sum = xhr.response.sum;
             variant.sumInput = toInput(variant.sum);
+            sortVariants();
         }, function(xhr) {
             variant.sumInput = toInput(variant.sum);
             onError(xhr);
@@ -201,12 +224,23 @@ function createApp() {
                 return {
                     id: variant.id,
                     name: variant.name,
+                    nameInput: variant.name,
                     sum: variant.sum,
                     sumInput: toInput(variant.sum),
                     delta: "",
                 };
             });
+            sortVariants();
         }, onError);
+    }
+
+    // sortVariants упорядочивает варианты по сумме по убыванию; при равной сумме — по id по возрастанию.
+    // Строки привязаны через :key="id", поэтому Vue перемещает существующие элементы,
+    // и несохранённые черновики в полях других строк не теряются.
+    function sortVariants() {
+        app.variants.sort(function(a, b) {
+            return b.sum - a.sum || a.id - b.id;
+        });
     }
 
     function refreshIncoming() {
