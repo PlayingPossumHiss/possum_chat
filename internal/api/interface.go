@@ -47,4 +47,5 @@ type AuctionService interface {
 	OutOneVariant() int
 	ChooseWinner() int
 	ResetOuts()
+	AddToVariant(id int, delta int64) (int64, error)
 }

@@ -2,14 +2,23 @@ package auction
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
+	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/PlayingPossumHiss/possum_chat/internal/entity"
 	"github.com/PlayingPossumHiss/possum_chat/internal/service/logger"
 	"github.com/google/uuid"
+)
+
+var (
+	// ErrVariantNotFound — вариант с таким id не существует.
+	ErrVariantNotFound = errors.New("auction variant not found")
+	// ErrSumBelowZero — операция уведёт сумму варианта ниже нуля.
+	ErrSumBelowZero = errors.New("auction variant sum cannot go below zero")
 )
 
 type Service struct {
@@ -33,6 +42,10 @@ func (s *Service) Handle(_ context.Context, message entity.Message) error {
 		return nil
 	}
 
+	if s.tryHandleAsVoteForExisted(message) {
+		return nil
+	}
+
 	var nameSubstrings []string
 	for _, messageElement := range message.Content {
 		if messageElement.Type != entity.MessageContentItemTypeText {
@@ -50,6 +63,38 @@ func (s *Service) Handle(_ context.Context, message entity.Message) error {
 	}
 
 	return nil
+}
+
+// пробуем обработать как голосование за существующий
+func (s *Service) tryHandleAsVoteForExisted(message entity.Message) bool {
+	var voteRaw string
+	for _, messageElement := range message.Content {
+		if messageElement.Type == entity.MessageContentItemTypeText {
+			voteRaw = messageElement.Value
+			break
+		}
+	}
+
+	if voteRaw == "" {
+		return false
+	}
+
+	voteRaw = strings.TrimSpace(strings.Trim(voteRaw, "#№"))
+	vote, err := strconv.Atoi(voteRaw)
+	if err != nil {
+		return false
+	}
+
+	s.mxVariants.Lock()
+	defer s.mxVariants.Unlock()
+	variant, ok := s.variants[vote]
+	if !ok {
+		return false
+	}
+	variant.Sum += *message.Sum
+	s.variants[vote] = variant
+
+	return true
 }
 
 func (s *Service) ResetOuts() {
@@ -81,14 +126,14 @@ func (s *Service) ChooseWinner() int {
 }
 
 func (s *Service) ListVariants() map[int]entity.AuctionVariant {
-	s.mxVariants.Lock()
-	defer s.mxVariants.Unlock()
+	s.mxVariants.RLock()
+	defer s.mxVariants.RUnlock()
 	return maps.Clone(s.variants)
 }
 
 func (s *Service) ListIncomingVariants() map[uuid.UUID]entity.AuctionVariant {
-	s.mxIncomingVariants.Lock()
-	defer s.mxIncomingVariants.Unlock()
+	s.mxIncomingVariants.RLock()
+	defer s.mxIncomingVariants.RUnlock()
 	return maps.Clone(s.incomingVariants)
 }
 
@@ -96,6 +141,27 @@ func (s *Service) AddVariant(variant entity.AuctionVariant) {
 	s.mxVariants.Lock()
 	defer s.mxVariants.Unlock()
 	s.variants[len(s.variants)+1] = variant
+}
+
+// AddToVariant прибавляет delta к сумме варианта (delta может быть отрицательной — уменьшение).
+// Сумма не может уйти ниже нуля: если variant.Sum + delta < 0, ничего не меняется.
+func (s *Service) AddToVariant(id int, delta int64) (int64, error) {
+	s.mxVariants.Lock()
+	defer s.mxVariants.Unlock()
+
+	variant, ok := s.variants[id]
+	if !ok {
+		return 0, fmt.Errorf("%w: %d", ErrVariantNotFound, id)
+	}
+
+	if variant.Sum+delta < 0 {
+		return variant.Sum, fmt.Errorf("%w: %d, current %d, delta %d", ErrSumBelowZero, id, variant.Sum, delta)
+	}
+
+	variant.Sum += delta
+	s.variants[id] = variant
+
+	return variant.Sum, nil
 }
 
 // AddIncomingVariant добавляет входящий вариант и возвращает его id.

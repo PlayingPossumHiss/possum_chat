@@ -87,13 +87,12 @@ function createApp() {
                 }
 
                 const delta = newKopecks - variant.sum;
-                if (delta < 0) {
-                    showError("Сумму можно только увеличить");
+                if (delta === 0) {
                     variant.sumInput = toInput(variant.sum);
                     return;
                 }
 
-                increaseVariant(variant.id, variant.name, delta);
+                addToVariant(variant, delta);
             },
 
             applyDelta: function(variant) {
@@ -103,8 +102,8 @@ function createApp() {
                     return;
                 }
 
-                increaseVariant(variant.id, variant.name, delta);
                 variant.delta = "";
+                addToVariant(variant, delta);
             },
 
             addVariant: function() {
@@ -180,16 +179,20 @@ function createApp() {
         },
     });
 
-    // increaseVariant прибавляет delta копеек к варианту: создаёт входящий вариант
-    // и сразу вливает его в целевой вариант (на сервере сумма только складывается).
-    function increaseVariant(variantId, name, delta) {
+    // addToVariant прибавляет delta копеек к варианту (delta < 0 — уменьшение).
+    // Сервер не даёт сумме уйти ниже нуля и возвращает новую сумму; строка обновляется на месте.
+    function addToVariant(variant, delta) {
         if (delta === 0) {
             return;
         }
 
-        callApi(API + "/incoming_variant", "POST", {name: name, sum: delta}, function(xhr) {
-            callApi(API + "/incoming_to_variant", "POST", {incoming_id: xhr.response.id, to_variant: variantId}, refreshVariants, onError);
-        }, onError);
+        callApi(API + "/variant/" + variant.id + "/add_sum", "POST", {delta: delta}, function(xhr) {
+            variant.sum = xhr.response.sum;
+            variant.sumInput = toInput(variant.sum);
+        }, function(xhr) {
+            variant.sumInput = toInput(variant.sum);
+            onError(xhr);
+        });
     }
 
     function refreshVariants() {
