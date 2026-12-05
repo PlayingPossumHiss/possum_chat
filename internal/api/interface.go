@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/PlayingPossumHiss/possum_chat/internal/entity"
+	"github.com/google/uuid"
 )
 
 type GetStyleUC interface {
@@ -29,4 +30,22 @@ type ListMessagesUC interface {
 
 type OnlineGetter interface {
 	GetOnline() map[entity.Source]int64
+}
+
+// Это для фронта
+type AuctionService interface {
+	ListVariants() map[int]entity.AuctionVariant
+	ListIncomingVariants() map[uuid.UUID]entity.AuctionVariant
+	AddVariant(variant entity.AuctionVariant)
+	AddIncomingVariant(variant entity.AuctionVariant) uuid.UUID
+	DeleteVariant(id int)
+	DeleteIncomingVariant(id uuid.UUID)
+	AddIncomingToVariant(
+		incomingID uuid.UUID,
+		toVariant int,
+	)
+	OutOneVariant() int
+	ChooseWinner() int
+	ResetOuts()
+	AddToVariant(id int, delta int64) (int64, error)
 }

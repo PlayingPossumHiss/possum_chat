@@ -98,6 +98,10 @@ var (
 			entity.ConfigLangEn: "fullscrean widget",
 			entity.ConfigLangRu: "Полноэкранный виджет",
 		},
+		entity.LanguageTextConstantAuction: {
+			entity.ConfigLangEn: "auction",
+			entity.ConfigLangRu: "аукцион",
+		},
 		entity.LanguageTextConstantMessagePanel: {
 			entity.ConfigLangEn: "All messages",
 			entity.ConfigLangRu: "Все сообщения",

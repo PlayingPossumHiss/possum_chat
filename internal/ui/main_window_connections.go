@@ -79,6 +79,13 @@ func (ui *UI) getLinkButtons() []fyne.CanvasObject {
 				ui.configStorage.Config().Port),
 			),
 		),
+		widget.NewHyperlink(
+			ui.languageProvider.Local(entity.LanguageTextConstantAuction),
+			mustParseUrl(fmt.Sprintf(
+				"http://127.0.0.1:%d/auction_app.html",
+				ui.configStorage.Config().Port),
+			),
+		),
 	)
 
 	return linksViews

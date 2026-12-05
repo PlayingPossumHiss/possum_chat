@@ -104,6 +104,12 @@ All served by gin in `internal/api/api.go` (release mode). Routes:
 | `GET /js/commands_message_app.js` | static | message-overlay page JS |
 | `GET /js/commands_vote_app.js` | static | poll page JS |
 | `GET /css/mobile_app.css` | static | mobile pages style (menu, disables the rotate trick) |
+| `GET /auction_app.html` | static | auction operator page (variants + incoming donations, see [Auction](#auction)) |
+| `GET /js/auction_app.js` | static | auction page JS (Vue 2 + Bootstrap 5 grid, HTML5 drag-and-drop) |
+| `GET /css/auction_app.css` | static | auction page style (column widths, drop-target highlight) |
+| `GET /auction_wheel.html` | static | auction wheel page (variants with chances, wheel, controls — see [Auction](#auction)) |
+| `GET /js/auction_wheel.js` | static | wheel page JS (SVG wheel, spin animation) |
+| `GET /css/auction_wheel.css` | static | wheel page style (30/50/20 grid, rotor transform) |
 | `GET /widget.html` | static | poll widget page |
 | `GET /js/widget.js` | static | poll widget JS |
 | `GET /css/widget.css` | static | poll widget style |
@@ -116,6 +122,17 @@ All served by gin in `internal/api/api.go` (release mode). Routes:
 | `POST /api/v1/command/message` | `apiV1CommandMessage` | set the `--message` overlay text from `{"text": "..."}` (see [Commands](#commands)) |
 | `POST /api/v1/command/start_election` | `apiV1CommandStartElection` | start a poll from `{"candidates": ["a","b"]}` |
 | `POST /api/v1/command/stop_election` | `apiV1CommandStopElection` | clear/stop the poll |
+| `GET /api/v1/auction/variants` | `apiV1AuctionVariants` | auction variants as an array (see [Auction](#auction)) |
+| `GET /api/v1/auction/incoming_variants` | `apiV1AuctionIncomingVariants` | incoming variants as an array |
+| `POST /api/v1/auction/variant` | `apiV1AuctionVariant` | add a variant from `{"name": "...", "sum": 123}` |
+| `POST /api/v1/auction/incoming_variant` | `apiV1AuctionIncomingVariant` | add an incoming variant from `{"name": "...", "sum": 123}`, returns `{"id": "<uuid>"}` |
+| `DELETE /api/v1/auction/variant/:id` | `apiV1AuctionDeleteVariant` | delete a variant by `int` id |
+| `DELETE /api/v1/auction/incoming_variant/:id` | `apiV1AuctionDeleteIncomingVariant` | delete an incoming variant by uuid |
+| `POST /api/v1/auction/incoming_to_variant` | `apiV1AuctionIncomingToVariant` | merge incoming into a variant from `{"incoming_id": "<uuid>", "to_variant": 2}` |
+| `POST /api/v1/auction/variant/:id/add_sum` | `apiV1AuctionAddSum` | add `{"delta": N}` (may be negative) to a variant's sum, returns `{"sum": N}`; `400` if it would go below zero, `404` if the variant does not exist |
+| `POST /api/v1/auction/out_one_variant` | `apiV1AuctionOutOneVariant` | knock out one random variant, returns `{"id": N}` |
+| `POST /api/v1/auction/choose_winner` | `apiV1AuctionChooseWinner` | pick a winner, returns `{"id": N}` |
+| `POST /api/v1/auction/reset_outs` | `apiV1AuctionResetOuts` | clear the `is_out` flag on every variant |
 
 `GET /api/v1/messages` query param: `for_last` — a Go duration string (`time.ParseDuration`); overrides the hide window so the panel can show older messages.
 
@@ -197,6 +214,44 @@ The mobile pages let the streamer control the overlay from a phone instead of ty
 - These endpoints write to `screen_title.Service` / `election.Service` **directly**, bypassing the chat hooks (`hooks.Service`); there is no per-user admin check on this path — the server is localhost-only.
 - Errors return `400` with `{"message": "..."}` (`responseError`); success returns `200` with `null`.
 - Wired in `container.getSelfApi()`: `api.New(..., c.getScreenMessage(), c.getElectionStorage(), ...)` — the same singletons the chat hooks use, so chat-driven and page-driven updates share state.
+
+## Auction
+
+Donation-driven auction: incoming donations become *incoming variants* (`auction.Service.Handle`, wired as an `entity.Hook` in `container.getHookService()`), the streamer merges them into *variants*, then knocks variants out one by one until a winner remains.
+
+- State lives in `internal/service/auction.Service` (two mutex-protected maps: `variants map[int]entity.AuctionVariant`, `incomingVariants map[uuid.UUID]entity.AuctionVariant`). The service is injected into `api.New` as the `AuctionService` interface (`internal/api/interface.go`).
+- The project uses a single uuid package everywhere: `github.com/google/uuid` (both `auction.Service` and `AuctionService`). Do not import the Go 1.27 stdlib `"uuid"` — its `uuid.UUID` type is not interchangeable.
+- `entity.AuctionVariant` is `{Name, Sum, IsOut}` (`Sum` is in kopecks); the API serialises it as `{"name", "sum", "is_out"}`.
+- `ListVariants` / `ListIncomingVariants` return maps, but the HTTP response is an **array** where the map key is added as the `id` field — `id` is an `int` for variants and a uuid string for incoming variants. Arrays are sorted by `id` for deterministic output.
+- Endpoints under `/api/v1/auction/...` (see the route table). Handler files follow the `api_v1_auction_<name>.go` + `_datastruct.go` convention; shared DTOs are in `api_v1_auction_datastruct.go`, validation errors in `api_v1_auction_variant_errors.go`.
+- Validation (`400` + `responseError`): `name` must be non-empty and `sum >= 0` for both add endpoints; `:id` must be a positive `int` (`variant`) or a valid uuid (`incoming_variant`); `incoming_id` must be a non-nil uuid; `to_variant` must be `>= 0` (`0` means "add as a new variant").
+- `OutOneVariant` / `ChooseWinner` return the chosen variant `id` as `{"id": N}`; `AddIncomingVariant` returns the created incoming `id` as `{"id": "<uuid>"}` (needed to merge it right away); all other mutating endpoints return `200` with `null`, same as the command endpoints.
+- There is no admin check on this path either — the server is localhost-only.
+
+### Auction operator page (`/auction_app.html`)
+
+Vue 2 + Bootstrap 5 (both from jsdelivr, so the page needs internet) + plain XHR via `js/common.js`. A small `nav-pills` bar at the top links the two auction pages (`Донаты` ⇄ `Колесо`), outside the Vue root. Two columns: variants (≈70 %) and incoming donations (≈30 %).
+
+- Money is stored in **kopecks**; the page shows/accepts rubles with kopecks (`500.00 ₽`), parsed from the string without floats (`parseSum`, `formatSum`).
+- **Variants** table: `id`, `name` (read-only — the service cannot rename a variant), `sum` inline input (Enter/blur), a `+` input for an increment, and a delete button. Both the inline sum and the increment go through `addToVariant` → `POST /variant/:id/add_sum` with `{delta}` (`delta < 0` when the new sum is smaller). The **server** (`Service.AddToVariant`) is the only guard: the sum never goes below zero (`auction.ErrSumBelowZero` → `400`), an unknown id → `404`. On success the row is updated in place from the response `{"sum"}` (no list refresh, so drafts in other rows survive); on error the input reverts and the server message is shown. No transient incoming is created for edits.
+- Variants are not polled — the list is re-fetched after each mutation (only the API changes it; the `Handle` hook touches incoming only).
+- **Incoming** table is polled every **200 ms** (`ListIncomingVariants`): `name`, `sum`, "✓" (→ `AddIncomingToVariant` with `to_variant = 0`, i.e. a new variant) and "✕" (→ `DeleteIncomingVariant`). Rows are `draggable`; dropping on a variant row calls `AddIncomingToVariant` with that variant `id`.
+- **Countdown timer** above the incoming table is **browser-only** (state lives in `auction_app.js`, nothing on the server): `ЧЧ:ММ:СС` display, `Запуск` / `Стоп` / `+1` / `+5` / `+10` (minutes). While stopped the display is an `<input type="time" step="1">`; `+N` only adds time (stopped or running) and never starts. Reaching `00:00:00` just stops it. The countdown is recomputed on each 200 ms tick from an absolute `endsAt = Date.now() + remaining` (`ceil`), so a throttled background tab does not drift. Lost on page refresh by design.
+- Files: `static/auction_app.html`, `static/js/auction_app.js`, `static/css/auction_app.css`.
+
+### Probability model and the wheel page (`/auction_wheel.html`)
+
+- `internal/service/auction/variants_scale.go` is the single source of truth for the roll. Each non-out variant with `Sum > 0` gets a cumulative `chanceLevel`; `chooseWinner` draws `rand.Float64()` and picks the segment.
+  - **Simple** (`variantsInRunWithChance`, used by `ChooseWinner`): weight `sum_i / Σsum` — the more money, the higher the chance to win.
+  - **Knockout** (`variantsInRunWithReversedChance`, used by `OutOneVariant`): weight `(1 − sum_i/Σsum) / (n − 1)` — the less money, the higher the chance to be knocked out.
+- `Service.Chances` does **not** exist and there is no `/chances` endpoint (it was removed as display-only). The wheel page computes chances on the frontend in `calculateChances` (`static/js/auction_wheel.js`) by **mirroring these formulas exactly** — Simple: `sum_i / Σsum` over `sum > 0`; Knockout: `(1 − sum_i/Σsum) / (n − 1)` over `sum > 0 && !is_out`, with `n == 1 → 1`. If you change `variants_scale.go`, update `calculateChances` in lockstep, otherwise the wheel will silently diverge from the roll.
+- **Known quirk (intentionally left as is):** `variantsInRunWithChance` filters only `Sum == 0`, not `IsOut`, so in Simple mode an out variant could still be drawn. The UI avoids this by calling `ResetOuts` whenever the wheel mode is switched while any variant is out — so in Simple mode there are never out variants. Do not rely on `ChooseWinner` skipping outs if you use it outside the wheel page.
+- The wheel page is browser-only (Vue 2 + Bootstrap 5 from CDN, no server state besides the auction itself). It shares the `Донаты` ⇄ `Колесо` nav bar with `/auction_app.html`; `body` is a flex column so the grid takes the height left under the nav. CSS grid `30% / 50% / 20%`:
+  - **Left:** variants table `name | sum | chance`; `is_out` rows are struck through. Chance column follows the current mode.
+  - **Center:** SVG wheel. Sectors are ordered by `id` clockwise from 12 o'clock, width = `chance × 360°`; only variants with `chance > 0` are drawn (so out variants disappear in Knockout mode); a single variant is a full `<circle>`. Labels (name along the radius, flipped on the left half) only for sectors `> 5 %`. The wheel lives in a `.wheel-box` with two stacked SVGs of the same `viewBox="-115 -115 230 230"`: the **rotor `<svg>`** (sectors) is rotated via the CSS `transform` property, and a static **overlay `<svg>`** holds the needle and hub. **Rotate the `<svg>` element, never an inner `<g>`**: for an `<svg>` in HTML `transform-origin: 50% 50%` is unambiguously the box center, whereas Chromium resolves the same `50% 50%` on a `<g>` with `transform-box: view-box` as `115px 115px` from the local origin (the bottom-right of the wheel), so the wheel pivoted off-center (measured: 124 px shift at 45°).
+  - **Right:** mode toggle, `seconds` input (default 5, clamped 1–60), `Вращать`, `Сброс` (`ResetOuts`). Result text under the wheel.
+- **Spin flow:** controls lock → the API is called immediately (`ChooseWinner` in Simple, `OutOneVariant` in Knockout) but the returned `id` is withheld → the rotor gets `rotation += 5 × 360° + δ`, where `δ` puts the sector's mid-angle (± 40 % of its half-width, random jitter) under the needle, animated with `transition: transform Ns cubic-bezier(0.15,0.7,0.1,1)` → after `N` seconds (`setTimeout`, not `transitionend`) the result is revealed, the highlight is set, and the lists/wheel are rebuilt. Variants are polled every 500 ms (chances are recomputed locally from them), but polling is **skipped while spinning** so an out variant is not struck through before the wheel stops.
+- Files: `static/auction_wheel.html`, `static/js/auction_wheel.js`, `static/css/auction_wheel.css`.
 
 ## Sources
 

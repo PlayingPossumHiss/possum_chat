@@ -1,0 +1,106 @@
+[v-cloak] {
+    display: none;
+}
+
+/* Три колонки: 30% / 50% / 20%; высота — остаток экрана под навигацией */
+body {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    margin: 0;
+}
+
+.wheel-layout {
+    display: grid;
+    grid-template-columns: 25% 50% 25%;
+    gap: 1rem;
+    flex: 1;
+    min-height: 0;
+    padding: 1rem;
+    box-sizing: border-box;
+}
+
+.col-variants,
+.col-controls {
+    overflow: auto;
+    padding: 1.5rem;
+}
+
+.col-sum {
+    width: 8rem;
+}
+
+.col-chance {
+    width: 5rem;
+}
+
+tr.is-out td {
+    text-decoration: line-through;
+    color: #6c757d;
+}
+
+/* Колесо: контейнер-квадрат, в нём два слоя одинакового размера —
+   вращающийся <svg> с секторами и неподвижный <svg> со стрелкой и втулкой. */
+.wheel-box {
+    position: relative;
+    width: min(100%, 70vh);
+    aspect-ratio: 1 / 1;
+    filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.25));
+}
+
+.wheel-svg,
+.wheel-overlay {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+/* Вращаем сам <svg>: в HTML-документе это обычный CSS-блок, и «50% 50%» —
+   однозначно его центр. У внутреннего <g> точка отсчёта зависит от того,
+   как браузер разрешает transform-origin относительно viewBox (сдвиг -115,-115),
+   из-за чего ось вращения смещалась. Здесь этой неоднозначности нет. */
+.wheel-rotor {
+    transform-origin: 50% 50%;
+}
+
+.wheel-overlay {
+    pointer-events: none;
+}
+
+.wheel-base {
+    fill: #f8f9fa;
+    stroke: #dee2e6;
+    stroke-width: 2;
+}
+
+path.sector-hit {
+    stroke: #ffc107;
+    stroke-width: 3;
+}
+
+path:not(.sector-hit) {
+    stroke: #fff;
+    stroke-width: 1;
+}
+
+.sector-label {
+    fill: #fff;
+    font-weight: 600;
+    pointer-events: none;
+}
+
+.needle {
+    fill: #212529;
+}
+
+.hub {
+    fill: #343a40;
+    stroke: #fff;
+    stroke-width: 2;
+}
+
+.result {
+    font-size: 1.75rem;
+    text-align: center;
+}

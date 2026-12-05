@@ -102,15 +102,19 @@ func (c *Client) onDonation(
 			Source:    entity.SourceDonationAlerts,
 			User:      donationMsg.Username,
 			CreatedAt: c.clock.Now(),
+			Sum:       &donationMsg.Sum,
 			Content: []entity.MessageContentItem{
 				{
-					Type: entity.MessageContentItemTypeText,
+					Type: entity.MessageContentItemTypeMetainfo,
 					Value: fmt.Sprintf(
-						"(%s %s) %s",
+						"(%s %s) ",
 						donationMsg.AmountFormatted,
 						donationMsg.Currency,
-						donationMsg.Message,
 					),
+				},
+				{
+					Type:  entity.MessageContentItemTypeText,
+					Value: donationMsg.Message,
 				},
 			},
 		}

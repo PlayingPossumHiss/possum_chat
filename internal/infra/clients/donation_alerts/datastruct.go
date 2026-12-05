@@ -15,6 +15,7 @@ type addUserRequest struct {
 
 type donation struct {
 	ID              int64
+	Sum             int64
 	AmountFormatted string
 	Currency        string
 	Message         string
@@ -23,11 +24,12 @@ type donation struct {
 
 func (target *donation) UnmarshalJSON(data []byte) error {
 	type donationJson struct {
-		ID              int64  `json:"id"`
-		AmountFormatted string `json:"amount_formatted"`
-		Currency        string `json:"currency"`
-		Message         string `json:"message"`
-		Username        string `json:"username"`
+		ID              int64   `json:"id"`
+		AmountFormatted string  `json:"amount_formatted"`
+		Currency        string  `json:"currency"`
+		Message         string  `json:"message"`
+		Username        string  `json:"username"`
+		Amount          float64 `json:"amount"`
 	}
 
 	unquotedData, err := strconv.Unquote(string(data))
@@ -58,6 +60,9 @@ func (target *donation) UnmarshalJSON(data []byte) error {
 	target.ID = rawData.ID
 	target.Message = rawData.Message
 	target.Username = rawData.Username
+	// Могут ли существовать валюты в которых дробная часть - это не 100?
+	// Может и числа с плавающей запятой реально существуют?
+	target.Sum = int64(rawData.Amount)
 
 	return nil
 }
