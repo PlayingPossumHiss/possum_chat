@@ -305,6 +305,40 @@ function createApp() {
         return Math.round(chance * PERCENT) + "%";
     }
 
+    // onSpace — пробел запускает «Вращать» (та же проверка canSpin, что и у кнопки).
+    // Не срабатывает, когда фокус в поле ввода (там пробел — это ввод) или на кнопке, выбранной
+    // клавиатурой (:focus-visible — Tab): там пробел «нажимает» саму кнопку, и был бы двойной запуск.
+    // Кнопка, на которую просто кликнули мышью (например, переключатель режима), focus-visible не даёт —
+    // иначе после клика по «На выбывание» пробел переставал крутить.
+    // event.repeat игнорируется, чтобы зажатый пробел не запускал колесо повторно.
+    function onSpace(event) {
+        if (event.code !== "Space" || event.repeat) {
+            return;
+        }
+
+        const tag = (document.activeElement && document.activeElement.tagName || "").toLowerCase();
+        if (["input", "textarea", "select", "optgroup", "option"].indexOf(tag) !== -1) {
+            return;
+        }
+
+        if (tag === "button" && isKeyboardFocused(document.activeElement)) {
+            return;
+        }
+
+        event.preventDefault();
+        app.spin();
+    }
+
+    function isKeyboardFocused(element) {
+        try {
+            return element.matches(":focus-visible");
+        } catch (e) {
+            // Старый браузер без :focus-visible — считаем, что фокус клавиатурный (безопаснее).
+            return true;
+        }
+    }
+
     refresh();
     setInterval(refresh, REFRESH_MS);
+    document.addEventListener("keydown", onSpace);
 }

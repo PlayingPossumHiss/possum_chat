@@ -50,6 +50,10 @@
     width: 9rem;
 }
 
+.name-input {
+    min-width: 12rem;
+}
+
 .delta-input {
     width: 6rem;
 }

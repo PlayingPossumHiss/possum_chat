@@ -164,6 +164,22 @@ func (s *Service) AddToVariant(id int, delta int64) (int64, error) {
 	return variant.Sum, nil
 }
 
+// RenameVariant задаёт новое имя варианта.
+func (s *Service) RenameVariant(id int, name string) error {
+	s.mxVariants.Lock()
+	defer s.mxVariants.Unlock()
+
+	variant, ok := s.variants[id]
+	if !ok {
+		return fmt.Errorf("%w: %d", ErrVariantNotFound, id)
+	}
+
+	variant.Name = name
+	s.variants[id] = variant
+
+	return nil
+}
+
 // AddIncomingVariant добавляет входящий вариант и возвращает его id.
 func (s *Service) AddIncomingVariant(variant entity.AuctionVariant) uuid.UUID {
 	s.mxIncomingVariants.Lock()

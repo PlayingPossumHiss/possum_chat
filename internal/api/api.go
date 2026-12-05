@@ -69,6 +69,7 @@ func New(
 	service.DELETE("/api/v1/auction/incoming_variant/:id", api.apiV1AuctionDeleteIncomingVariant)
 	service.POST("/api/v1/auction/incoming_to_variant", api.apiV1AuctionIncomingToVariant)
 	service.POST("/api/v1/auction/variant/:id/add_sum", api.apiV1AuctionAddSum)
+	service.POST("/api/v1/auction/variant/:id/rename", api.apiV1AuctionRename)
 	service.POST("/api/v1/auction/out_one_variant", api.apiV1AuctionOutOneVariant)
 	service.POST("/api/v1/auction/choose_winner", api.apiV1AuctionChooseWinner)
 	service.POST("/api/v1/auction/reset_outs", api.apiV1AuctionResetOuts)

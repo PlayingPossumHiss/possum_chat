@@ -42,7 +42,12 @@
                             @dragleave="onDragLeave(variant.id)"
                             @drop.prevent="onDrop(variant.id)">
                             <td>{{ variant.id }}</td>
-                            <td>{{ variant.name }}</td>
+                            <td>
+                                <input type="text" class="form-control form-control-sm name-input"
+                                       v-model="variant.nameInput"
+                                       @keydown.enter="$event.target.blur()"
+                                       @blur="applyName(variant)">
+                            </td>
                             <td>
                                 <input type="text" class="form-control form-control-sm sum-input"
                                        v-model="variant.sumInput"
