@@ -116,6 +116,16 @@ All served by gin in `internal/api/api.go` (release mode). Routes:
 | `POST /api/v1/command/message` | `apiV1CommandMessage` | set the `--message` overlay text from `{"text": "..."}` (see [Commands](#commands)) |
 | `POST /api/v1/command/start_election` | `apiV1CommandStartElection` | start a poll from `{"candidates": ["a","b"]}` |
 | `POST /api/v1/command/stop_election` | `apiV1CommandStopElection` | clear/stop the poll |
+| `GET /api/v1/auction/variants` | `apiV1AuctionVariants` | auction variants as an array (see [Auction](#auction)) |
+| `GET /api/v1/auction/incoming_variants` | `apiV1AuctionIncomingVariants` | incoming variants as an array |
+| `POST /api/v1/auction/variant` | `apiV1AuctionVariant` | add a variant from `{"name": "...", "sum": 123}` |
+| `POST /api/v1/auction/incoming_variant` | `apiV1AuctionIncomingVariant` | add an incoming variant from `{"name": "...", "sum": 123}` |
+| `DELETE /api/v1/auction/variant/:id` | `apiV1AuctionDeleteVariant` | delete a variant by `int` id |
+| `DELETE /api/v1/auction/incoming_variant/:id` | `apiV1AuctionDeleteIncomingVariant` | delete an incoming variant by uuid |
+| `POST /api/v1/auction/incoming_to_variant` | `apiV1AuctionIncomingToVariant` | merge incoming into a variant from `{"incoming_id": "<uuid>", "to_variant": 2}` |
+| `POST /api/v1/auction/out_one_variant` | `apiV1AuctionOutOneVariant` | knock out one random variant, returns `{"id": N}` |
+| `POST /api/v1/auction/choose_winner` | `apiV1AuctionChooseWinner` | pick a winner, returns `{"id": N}` |
+| `POST /api/v1/auction/reset_outs` | `apiV1AuctionResetOuts` | clear the `is_out` flag on every variant |
 
 `GET /api/v1/messages` query param: `for_last` — a Go duration string (`time.ParseDuration`); overrides the hide window so the panel can show older messages.
 
@@ -197,6 +207,19 @@ The mobile pages let the streamer control the overlay from a phone instead of ty
 - These endpoints write to `screen_title.Service` / `election.Service` **directly**, bypassing the chat hooks (`hooks.Service`); there is no per-user admin check on this path — the server is localhost-only.
 - Errors return `400` with `{"message": "..."}` (`responseError`); success returns `200` with `null`.
 - Wired in `container.getSelfApi()`: `api.New(..., c.getScreenMessage(), c.getElectionStorage(), ...)` — the same singletons the chat hooks use, so chat-driven and page-driven updates share state.
+
+## Auction
+
+Donation-driven auction: incoming donations become *incoming variants* (`auction.Service.Handle`, wired as an `entity.Hook` in `container.getHookService()`), the streamer merges them into *variants*, then knocks variants out one by one until a winner remains.
+
+- State lives in `internal/service/auction.Service` (two mutex-protected maps: `variants map[int]entity.AuctionVariant`, `incomingVariants map[uuid.UUID]entity.AuctionVariant`). The service is injected into `api.New` as the `AuctionService` interface (`internal/api/interface.go`).
+- The project uses a single uuid package everywhere: `github.com/google/uuid` (both `auction.Service` and `AuctionService`). Do not import the Go 1.27 stdlib `"uuid"` — its `uuid.UUID` type is not interchangeable.
+- `entity.AuctionVariant` is `{Name, Sum, IsOut}` (`Sum` is in kopecks); the API serialises it as `{"name", "sum", "is_out"}`.
+- `ListVariants` / `ListIncomingVariants` return maps, but the HTTP response is an **array** where the map key is added as the `id` field — `id` is an `int` for variants and a uuid string for incoming variants. Arrays are sorted by `id` for deterministic output.
+- Endpoints under `/api/v1/auction/...` (see the route table). Handler files follow the `api_v1_auction_<name>.go` + `_datastruct.go` convention; shared DTOs are in `api_v1_auction_datastruct.go`, validation errors in `api_v1_auction_variant_errors.go`.
+- Validation (`400` + `responseError`): `name` must be non-empty and `sum >= 0` for both add endpoints; `:id` must be a positive `int` (`variant`) or a valid uuid (`incoming_variant`); `incoming_id` must be a non-nil uuid; `to_variant` must be `>= 0` (`0` means "add as a new variant").
+- `OutOneVariant` / `ChooseWinner` return the chosen variant `id` as `{"id": N}`; all other mutating endpoints return `200` with `null`, same as the command endpoints.
+- There is no admin check on this path either — the server is localhost-only.
 
 ## Sources
 

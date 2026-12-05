@@ -54,6 +54,17 @@ func New(
 	service.POST("/api/v1/command/start_election", api.apiV1CommandStartElection)
 	service.POST("/api/v1/command/stop_election", api.apiV1CommandStopElection)
 
+	service.GET("/api/v1/auction/variants", api.apiV1AuctionVariants)
+	service.GET("/api/v1/auction/incoming_variants", api.apiV1AuctionIncomingVariants)
+	service.POST("/api/v1/auction/variant", api.apiV1AuctionVariant)
+	service.POST("/api/v1/auction/incoming_variant", api.apiV1AuctionIncomingVariant)
+	service.DELETE("/api/v1/auction/variant/:id", api.apiV1AuctionDeleteVariant)
+	service.DELETE("/api/v1/auction/incoming_variant/:id", api.apiV1AuctionDeleteIncomingVariant)
+	service.POST("/api/v1/auction/incoming_to_variant", api.apiV1AuctionIncomingToVariant)
+	service.POST("/api/v1/auction/out_one_variant", api.apiV1AuctionOutOneVariant)
+	service.POST("/api/v1/auction/choose_winner", api.apiV1AuctionChooseWinner)
+	service.POST("/api/v1/auction/reset_outs", api.apiV1AuctionResetOuts)
+
 	service.StaticFile("js/common.js", "./static/js/common.js")
 	service.StaticFile("js/messages.js", "./static/js/messages.js")
 	service.StaticFile("messages.html", "./static/messages.html")

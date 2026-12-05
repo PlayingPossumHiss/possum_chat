@@ -6,10 +6,10 @@ import (
 	"maps"
 	"strings"
 	"sync"
-	"uuid"
 
 	"github.com/PlayingPossumHiss/possum_chat/internal/entity"
 	"github.com/PlayingPossumHiss/possum_chat/internal/service/logger"
+	"github.com/google/uuid"
 )
 
 type Service struct {

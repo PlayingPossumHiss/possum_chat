@@ -2,9 +2,9 @@ package api
 
 import (
 	"time"
-	"uuid"
 
 	"github.com/PlayingPossumHiss/possum_chat/internal/entity"
+	"github.com/google/uuid"
 )
 
 type GetStyleUC interface {
