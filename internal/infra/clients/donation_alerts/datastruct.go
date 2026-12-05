@@ -62,7 +62,7 @@ func (target *donation) UnmarshalJSON(data []byte) error {
 	target.Username = rawData.Username
 	// Могут ли существовать валюты в которых дробная часть - это не 100?
 	// Может и числа с плавающей запятой реально существуют?
-	target.Sum = int64(100 * rawData.Amount)
+	target.Sum = int64(rawData.Amount)
 
 	return nil
 }

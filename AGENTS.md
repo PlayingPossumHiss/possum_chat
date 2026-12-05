@@ -104,6 +104,9 @@ All served by gin in `internal/api/api.go` (release mode). Routes:
 | `GET /js/commands_message_app.js` | static | message-overlay page JS |
 | `GET /js/commands_vote_app.js` | static | poll page JS |
 | `GET /css/mobile_app.css` | static | mobile pages style (menu, disables the rotate trick) |
+| `GET /auction_app.html` | static | auction operator page (variants + incoming donations, see [Auction](#auction)) |
+| `GET /js/auction_app.js` | static | auction page JS (Vue 2 + Bootstrap 5 grid, HTML5 drag-and-drop) |
+| `GET /css/auction_app.css` | static | auction page style (column widths, drop-target highlight) |
 | `GET /widget.html` | static | poll widget page |
 | `GET /js/widget.js` | static | poll widget JS |
 | `GET /css/widget.css` | static | poll widget style |
@@ -119,7 +122,7 @@ All served by gin in `internal/api/api.go` (release mode). Routes:
 | `GET /api/v1/auction/variants` | `apiV1AuctionVariants` | auction variants as an array (see [Auction](#auction)) |
 | `GET /api/v1/auction/incoming_variants` | `apiV1AuctionIncomingVariants` | incoming variants as an array |
 | `POST /api/v1/auction/variant` | `apiV1AuctionVariant` | add a variant from `{"name": "...", "sum": 123}` |
-| `POST /api/v1/auction/incoming_variant` | `apiV1AuctionIncomingVariant` | add an incoming variant from `{"name": "...", "sum": 123}` |
+| `POST /api/v1/auction/incoming_variant` | `apiV1AuctionIncomingVariant` | add an incoming variant from `{"name": "...", "sum": 123}`, returns `{"id": "<uuid>"}` |
 | `DELETE /api/v1/auction/variant/:id` | `apiV1AuctionDeleteVariant` | delete a variant by `int` id |
 | `DELETE /api/v1/auction/incoming_variant/:id` | `apiV1AuctionDeleteIncomingVariant` | delete an incoming variant by uuid |
 | `POST /api/v1/auction/incoming_to_variant` | `apiV1AuctionIncomingToVariant` | merge incoming into a variant from `{"incoming_id": "<uuid>", "to_variant": 2}` |
@@ -218,8 +221,19 @@ Donation-driven auction: incoming donations become *incoming variants* (`auction
 - `ListVariants` / `ListIncomingVariants` return maps, but the HTTP response is an **array** where the map key is added as the `id` field — `id` is an `int` for variants and a uuid string for incoming variants. Arrays are sorted by `id` for deterministic output.
 - Endpoints under `/api/v1/auction/...` (see the route table). Handler files follow the `api_v1_auction_<name>.go` + `_datastruct.go` convention; shared DTOs are in `api_v1_auction_datastruct.go`, validation errors in `api_v1_auction_variant_errors.go`.
 - Validation (`400` + `responseError`): `name` must be non-empty and `sum >= 0` for both add endpoints; `:id` must be a positive `int` (`variant`) or a valid uuid (`incoming_variant`); `incoming_id` must be a non-nil uuid; `to_variant` must be `>= 0` (`0` means "add as a new variant").
-- `OutOneVariant` / `ChooseWinner` return the chosen variant `id` as `{"id": N}`; all other mutating endpoints return `200` with `null`, same as the command endpoints.
+- `OutOneVariant` / `ChooseWinner` return the chosen variant `id` as `{"id": N}`; `AddIncomingVariant` returns the created incoming `id` as `{"id": "<uuid>"}` (needed to merge it right away); all other mutating endpoints return `200` with `null`, same as the command endpoints.
 - There is no admin check on this path either — the server is localhost-only.
+
+### Auction operator page (`/auction_app.html`)
+
+Vue 2 + Bootstrap 5 (both from jsdelivr, so the page needs internet) + plain XHR via `js/common.js`. No nav menu; opened by direct URL. Two columns: variants (≈70 %) and incoming donations (≈30 %).
+
+- Money is stored in **kopecks**; the page shows/accepts rubles with kopecks (`500.00 ₽`), parsed from the string without floats (`parseSum`, `formatSum`).
+- **Variants** table: `id`, `name` (read-only — the service cannot rename a variant), `sum` inline input (Enter/blur), a `+` input for an increment, and a delete button. Both the inline sum and the increment are applied the same way: the page computes the delta, `POST /incoming_variant` with `{name, sum: delta}`, then `POST /incoming_to_variant` with `{incoming_id, to_variant: id}`. The service only adds sums, so a sum can only be **increased**; a smaller value is rejected with an error banner and reverted.
+- Variants are not polled — the list is re-fetched after each mutation (only the API changes it; the `Handle` hook touches incoming only).
+- **Incoming** table is polled every **200 ms** (`ListIncomingVariants`): `name`, `sum`, "✓" (→ `AddIncomingToVariant` with `to_variant = 0`, i.e. a new variant) and "✕" (→ `DeleteIncomingVariant`). Rows are `draggable`; dropping on a variant row calls `AddIncomingToVariant` with that variant `id`. A transient incoming created for an increment may flash in this list for one poll before it is merged.
+- **Countdown timer** above the incoming table is **browser-only** (state lives in `auction_app.js`, nothing on the server): `ЧЧ:ММ:СС` display, `Запуск` / `Стоп` / `+1` / `+5` / `+10` (minutes). While stopped the display is an `<input type="time" step="1">`; `+N` only adds time (stopped or running) and never starts. Reaching `00:00:00` just stops it. The countdown is recomputed on each 200 ms tick from an absolute `endsAt = Date.now() + remaining` (`ceil`), so a throttled background tab does not drift. Lost on page refresh by design.
+- Files: `static/auction_app.html`, `static/js/auction_app.js`, `static/css/auction_app.css`.
 
 ## Sources
 

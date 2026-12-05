@@ -22,10 +22,10 @@ func (a *Api) apiV1AuctionIncomingVariant(ctx *gin.Context) {
 		return
 	}
 
-	a.auctionService.AddIncomingVariant(entity.AuctionVariant{
+	id := a.auctionService.AddIncomingVariant(entity.AuctionVariant{
 		Name: request.Name,
 		Sum:  request.Sum,
 	})
 
-	ctx.JSON(http.StatusOK, nil)
+	ctx.JSON(http.StatusOK, apiV1AuctionIncomingIDResponse{ID: id})
 }

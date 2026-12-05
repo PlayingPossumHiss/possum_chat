@@ -30,7 +30,13 @@ func New(
 	gin.SetMode(gin.ReleaseMode)
 	service := gin.New()
 	service.Use(
-		gin.LoggerWithWriter(gin.DefaultWriter, "/api/v1/messages", "/api/v1/logging_status", "/api/v1/widget_content"),
+		gin.LoggerWithWriter(
+			gin.DefaultWriter,
+			"/api/v1/messages",
+			"/api/v1/logging_status",
+			"/api/v1/widget_content",
+			"/api/v1/auction/incoming_variants",
+		),
 		gin.Recovery(),
 	)
 	api := &Api{
@@ -76,6 +82,9 @@ func New(
 	service.StaticFile("js/widget.js", "./static/js/widget.js")
 	service.StaticFile("css/widget.css", "./static/css/widget.css")
 	service.StaticFile("css/mobile_app.css", "./static/css/mobile_app.css")
+	service.StaticFile("auction_app.html", "./static/auction_app.html")
+	service.StaticFile("js/auction_app.js", "./static/js/auction_app.js")
+	service.StaticFile("css/auction_app.css", "./static/css/auction_app.css")
 	service.StaticFile("widget.html", "./static/widget.html")
 	service.Static("/img", "./static/img")
 

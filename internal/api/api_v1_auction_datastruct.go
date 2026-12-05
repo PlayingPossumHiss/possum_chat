@@ -30,3 +30,8 @@ type apiV1AuctionVariantRequest struct {
 type apiV1AuctionIDResponse struct {
 	ID int `json:"id"`
 }
+
+// apiV1AuctionIncomingIDResponse — ответ AddIncomingVariant (id созданного входящего).
+type apiV1AuctionIncomingIDResponse struct {
+	ID uuid.UUID `json:"id"`
+}

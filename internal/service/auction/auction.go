@@ -98,10 +98,14 @@ func (s *Service) AddVariant(variant entity.AuctionVariant) {
 	s.variants[len(s.variants)+1] = variant
 }
 
-func (s *Service) AddIncomingVariant(variant entity.AuctionVariant) {
+// AddIncomingVariant добавляет входящий вариант и возвращает его id.
+func (s *Service) AddIncomingVariant(variant entity.AuctionVariant) uuid.UUID {
 	s.mxIncomingVariants.Lock()
 	defer s.mxIncomingVariants.Unlock()
-	s.incomingVariants[uuid.New()] = variant
+	id := uuid.New()
+	s.incomingVariants[id] = variant
+
+	return id
 }
 
 func (s *Service) DeleteVariant(id int) {

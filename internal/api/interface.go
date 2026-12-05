@@ -37,7 +37,7 @@ type AuctionService interface {
 	ListVariants() map[int]entity.AuctionVariant
 	ListIncomingVariants() map[uuid.UUID]entity.AuctionVariant
 	AddVariant(variant entity.AuctionVariant)
-	AddIncomingVariant(variant entity.AuctionVariant)
+	AddIncomingVariant(variant entity.AuctionVariant) uuid.UUID
 	DeleteVariant(id int)
 	DeleteIncomingVariant(id uuid.UUID)
 	AddIncomingToVariant(
