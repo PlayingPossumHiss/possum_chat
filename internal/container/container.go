@@ -256,6 +256,7 @@ func (c *Container) getSelfApi() (*api.Api, error) {
 		onlineScrapers,
 		texter,
 		voter,
+		c.getAuctionService(),
 	)
 
 	return c.selfApi, nil

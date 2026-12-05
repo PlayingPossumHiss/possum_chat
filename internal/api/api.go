@@ -15,6 +15,7 @@ type Api struct {
 	onlineGetter   OnlineGetter
 	screenTitle    ScreenTitle
 	voter          Voter
+	auctionService AuctionService
 }
 
 func New(
@@ -24,6 +25,7 @@ func New(
 	onlineGetter OnlineGetter,
 	screenTitle ScreenTitle,
 	voter Voter,
+	auctionService AuctionService,
 ) *Api {
 	gin.SetMode(gin.ReleaseMode)
 	service := gin.New()
@@ -37,6 +39,7 @@ func New(
 		listMessagesUC: listMessagesUC,
 		onlineGetter:   onlineGetter,
 		screenTitle:    screenTitle,
+		auctionService: auctionService,
 		voter:          voter,
 		port:           port,
 	}
