@@ -22,6 +22,7 @@ type MessageContentItemType byte
 const (
 	MessageContentItemTypeText MessageContentItemType = iota + 1
 	MessageContentItemTypeImage
+	MessageContentItemTypeMetainfo
 )
 
 type Source byte

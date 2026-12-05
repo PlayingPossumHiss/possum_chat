@@ -81,7 +81,7 @@ func messageContentItemTypeToApi(src entity.MessageContentItemType) messageConte
 	switch src {
 	case entity.MessageContentItemTypeImage:
 		return messageContentTypeImage
-	case entity.MessageContentItemTypeText:
+	case entity.MessageContentItemTypeText, entity.MessageContentItemTypeMetainfo:
 		return messageContentTypeText
 	}
 
