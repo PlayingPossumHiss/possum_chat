@@ -18,6 +18,10 @@
     position: fixed;
 }
 
+.bottom_text {
+    left: 0.5rem;
+}
+
 .message_box {
     background-color: rgba(255,255,255,0.5);
     padding: 0.5rem;

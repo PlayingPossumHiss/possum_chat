@@ -2,15 +2,21 @@ package widget_bottom_text
 
 import (
 	"fmt"
+	"math"
+	"time"
 	"unicode/utf8"
 
 	"github.com/PlayingPossumHiss/possum_chat/internal/entity"
 )
 
 type UseCase struct {
-	screenTitle    ScreenTitle
-	auctionService AuctionService
+	screenTitle          ScreenTitle
+	auctionService       AuctionService
+	currentVariant       int
+	currentVariantChange time.Time
 }
+
+const secondsToChaneVariant = 60
 
 func New(
 	screenTitle ScreenTitle,
@@ -19,6 +25,7 @@ func New(
 	return &UseCase{
 		screenTitle:    screenTitle,
 		auctionService: auctionService,
+		currentVariant: 0,
 	}
 }
 
@@ -30,29 +37,49 @@ func (uc *UseCase) Text() string {
 
 	auctionVariants := uc.auctionService.ListVariants()
 	if len(auctionVariants) == 0 {
+		uc.currentVariant = 0
 		return ""
 	}
 
+	variant := uc.chooseVariant(auctionVariants)
+
 	var sum int64
-	var topVariant entity.AuctionVariant
 	for _, variant := range auctionVariants {
 		sum += variant.Sum
-		if topVariant.Sum < variant.Sum {
-			topVariant = variant
-		}
 	}
 
 	if sum == 0 {
 		return ""
 	}
 
-	variantName := topVariant.Name
+	variantName := variant.Name
 	lenLimit := 30
 	if utf8.RuneCountInString(variantName) > lenLimit {
 		variantName = truncateRunes(variantName, lenLimit) + "…"
 	}
 
-	return fmt.Sprintf("Топ аука (%d%%): %s", 100*topVariant.Sum/sum, variantName)
+	return fmt.Sprintf("Аук: (%d%%) %s", 100*variant.Sum/sum, variantName)
+}
+
+func (uc *UseCase) chooseVariant(auctionVariants map[int]entity.AuctionVariant) entity.AuctionVariant {
+	currentVariant, has := auctionVariants[uc.currentVariant]
+	if time.Since(uc.currentVariantChange).Seconds() <= secondsToChaneVariant && has {
+		return currentVariant
+	}
+
+	var nextID = math.MaxInt
+	for id := range auctionVariants {
+		if id > uc.currentVariant && id < nextID {
+			nextID = id
+		}
+	}
+	if nextID == math.MaxInt {
+		nextID = 1
+	}
+
+	uc.currentVariant = nextID
+	uc.currentVariantChange = time.Now()
+	return auctionVariants[nextID]
 }
 
 func truncateRunes(s string, maxRunes int) string {
