@@ -3,6 +3,7 @@ package widget_bottom_text
 import (
 	"fmt"
 	"math"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -14,6 +15,7 @@ type UseCase struct {
 	auctionService       AuctionService
 	currentVariant       int
 	currentVariantChange time.Time
+	variantMx            *sync.Mutex
 }
 
 const secondsToChaneVariant = 60
@@ -26,6 +28,7 @@ func New(
 		screenTitle:    screenTitle,
 		auctionService: auctionService,
 		currentVariant: 0,
+		variantMx:      &sync.Mutex{},
 	}
 }
 
@@ -37,7 +40,6 @@ func (uc *UseCase) Text() string {
 
 	auctionVariants := uc.auctionService.ListVariants()
 	if len(auctionVariants) == 0 {
-		uc.currentVariant = 0
 		return ""
 	}
 
@@ -62,6 +64,9 @@ func (uc *UseCase) Text() string {
 }
 
 func (uc *UseCase) chooseVariant(auctionVariants map[int]entity.AuctionVariant) entity.AuctionVariant {
+	uc.variantMx.Lock()
+	defer uc.variantMx.Unlock()
+
 	currentVariant, has := auctionVariants[uc.currentVariant]
 	if time.Since(uc.currentVariantChange).Seconds() <= secondsToChaneVariant && has {
 		return currentVariant
