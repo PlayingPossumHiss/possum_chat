@@ -26,6 +26,7 @@ type Service struct {
 	mxVariants         *sync.RWMutex
 	incomingVariants   map[uuid.UUID]entity.AuctionVariant
 	mxIncomingVariants *sync.RWMutex
+	maxID              int
 }
 
 func New() *Service {
@@ -140,7 +141,8 @@ func (s *Service) ListIncomingVariants() map[uuid.UUID]entity.AuctionVariant {
 func (s *Service) AddVariant(variant entity.AuctionVariant) {
 	s.mxVariants.Lock()
 	defer s.mxVariants.Unlock()
-	s.variants[len(s.variants)+1] = variant
+	s.variants[s.maxID+1] = variant
+	s.maxID++
 }
 
 // AddToVariant прибавляет delta к сумме варианта (delta может быть отрицательной — уменьшение).
