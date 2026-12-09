@@ -11,6 +11,7 @@ import (
 )
 
 type UseCase struct {
+	configStorage        ConfigStorage
 	screenTitle          ScreenTitle
 	auctionService       AuctionService
 	currentVariant       int
@@ -18,13 +19,13 @@ type UseCase struct {
 	variantMx            *sync.Mutex
 }
 
-const secondsToChaneVariant = 60
-
 func New(
+	configStorage ConfigStorage,
 	screenTitle ScreenTitle,
 	auctionService AuctionService,
 ) *UseCase {
 	return &UseCase{
+		configStorage:  configStorage,
 		screenTitle:    screenTitle,
 		auctionService: auctionService,
 		currentVariant: 0,
@@ -36,6 +37,10 @@ func (uc *UseCase) Text() string {
 	userTitle := uc.screenTitle.GetMessage()
 	if userTitle != "" {
 		return userTitle
+	}
+
+	if !uc.configStorage.Config().Auction.ShowAuctionInWidget {
+		return ""
 	}
 
 	auctionVariants := uc.auctionService.ListVariants()
@@ -68,7 +73,8 @@ func (uc *UseCase) chooseVariant(auctionVariants map[int]entity.AuctionVariant) 
 	defer uc.variantMx.Unlock()
 
 	currentVariant, has := auctionVariants[uc.currentVariant]
-	if time.Since(uc.currentVariantChange).Seconds() <= secondsToChaneVariant && has {
+	secondsToChaneVariant := uc.configStorage.Config().Auction.SecondsToSwitchVariantsInWidget
+	if time.Since(uc.currentVariantChange).Seconds() <= float64(secondsToChaneVariant) && has {
 		return currentVariant
 	}
 

@@ -14,6 +14,7 @@ type GetStyleUC interface {
 
 type ScreenTitle interface {
 	SetMessage(src string)
+	GetMessage() string
 }
 
 type Voter interface {
@@ -47,6 +48,7 @@ type AuctionService interface {
 	ResetOuts()
 	AddToVariant(id int, delta int64) (int64, error)
 	RenameVariant(id int, name string) error
+	Reset()
 }
 
 type BottomTextWidgetUC interface {

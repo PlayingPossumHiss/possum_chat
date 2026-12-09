@@ -250,11 +250,17 @@ func (c *Container) getSelfApi() (*api.Api, error) {
 
 	texter := c.getScreenMessage()
 
+	bottimTextUC := widget_bottom_text.New(
+		configService,
+		texter,
+		c.getAuctionService(),
+	)
+
 	c.selfApi = api.New(
 		config.Port,
 		styleGetter,
 		messageLister,
-		widget_bottom_text.New(texter, c.getAuctionService()),
+		bottimTextUC,
 		onlineScrapers,
 		texter,
 		voter,

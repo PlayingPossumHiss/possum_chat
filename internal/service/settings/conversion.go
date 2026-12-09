@@ -32,12 +32,20 @@ func configFromJson(src config) (entity.Config, error) {
 
 	return entity.Config{
 		Connections: connectionsFromJson(src.Connections),
+		Auction:     auctionFromJson(src.Auction),
 		Logging:     logging,
 		View:        view,
 		UI:          entity.ConfigUI{Lang: lang},
 		Port:        src.Port,
 		AppVersion:  appVerssion,
 	}, nil
+}
+
+func auctionFromJson(src configAuction) entity.ConfigAuction {
+	return entity.ConfigAuction{
+		ShowAuctionInWidget:             src.ShowAuctionInWidget,
+		SecondsToSwitchVariantsInWidget: src.SecondsToSwitchVariantsInWidget,
+	}
 }
 
 func loggingFromJson(src configLogging) (entity.ConfigLogging, error) {
@@ -150,8 +158,16 @@ func configToJson(src entity.Config) config {
 			ShowUserCount:       src.View.ShowUserCount,
 		},
 		UI:      configUI{Lang: langToJson(src.UI.Lang)},
+		Auction: autionToJson(src.Auction),
 		Port:    src.Port,
 		Version: currentVersion,
+	}
+}
+
+func autionToJson(src entity.ConfigAuction) configAuction {
+	return configAuction{
+		ShowAuctionInWidget:             src.ShowAuctionInWidget,
+		SecondsToSwitchVariantsInWidget: src.SecondsToSwitchVariantsInWidget,
 	}
 }
 

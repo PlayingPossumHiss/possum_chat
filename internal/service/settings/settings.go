@@ -127,6 +127,12 @@ func upgradeConfig(src config) config {
 		src.Version = "1.3"
 	}
 
+	if src.Version == "1.3" {
+		src.Auction.SecondsToSwitchVariantsInWidget = 60
+		src.Auction.ShowAuctionInWidget = true
+		src.Version = "1.4"
+	}
+
 	return src
 }
 

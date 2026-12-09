@@ -61,6 +61,7 @@ func New(
 	service.GET("/api/v1/logging_status", api.apiV1LoggingStatus)
 	service.GET("/api/v1/widget_content", api.apiV1WidgetContent)
 	service.POST("/api/v1/command/message", api.apiV1CommandMessage)
+	service.GET("/api/v1/command/message", api.apiV1CommandMessageGet)
 	service.POST("/api/v1/command/start_election", api.apiV1CommandStartElection)
 	service.POST("/api/v1/command/stop_election", api.apiV1CommandStopElection)
 
@@ -76,6 +77,7 @@ func New(
 	service.POST("/api/v1/auction/out_one_variant", api.apiV1AuctionOutOneVariant)
 	service.POST("/api/v1/auction/choose_winner", api.apiV1AuctionChooseWinner)
 	service.POST("/api/v1/auction/reset_outs", api.apiV1AuctionResetOuts)
+	service.POST("/api/v1/auction/reset", api.apiV1AuctionReset)
 
 	service.StaticFile("js/common.js", "./static/js/common.js")
 	service.StaticFile("js/messages.js", "./static/js/messages.js")

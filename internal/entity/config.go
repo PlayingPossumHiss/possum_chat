@@ -8,8 +8,14 @@ type Config struct {
 	Logging     ConfigLogging
 	View        ConfigView
 	UI          ConfigUI
+	Auction     ConfigAuction
 	Port        int
 	AppVersion  string
+}
+
+type ConfigAuction struct {
+	ShowAuctionInWidget             bool
+	SecondsToSwitchVariantsInWidget int
 }
 
 type ConfigUpdateOption func(*Config)

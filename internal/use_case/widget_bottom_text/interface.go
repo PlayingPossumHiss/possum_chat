@@ -9,3 +9,7 @@ type ScreenTitle interface {
 type AuctionService interface {
 	ListVariants() map[int]entity.AuctionVariant
 }
+
+type ConfigStorage interface {
+	Config() entity.Config
+}

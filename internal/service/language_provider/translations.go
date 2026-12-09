@@ -122,5 +122,13 @@ var (
 			entity.ConfigLangEn: "Widget url token",
 			entity.ConfigLangRu: "Токен из виджета",
 		},
+		entity.LanguageTextConstantAuctionShowInBottom: {
+			entity.ConfigLangEn: "Auction: in widget",
+			entity.ConfigLangRu: "Аукцион: в виджете",
+		},
+		entity.LanguageTextConstantAuctionSecondToChange: {
+			entity.ConfigLangEn: "Auction: second to change",
+			entity.ConfigLangRu: "Аукцион: секунд на смену",
+		},
 	}
 )

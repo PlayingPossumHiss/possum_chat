@@ -32,4 +32,6 @@ const (
 	LanguageTextConstantYoutubeConnPlaceholder      LanguageTextConstant = "YOUTUBE_CONN_PLACEHOLDER"
 	LanguageTextConstantTwitchConnPlaceholder       LanguageTextConstant = "TWITCH_CONN_PLACEHOLDER"
 	LanguageTextConstantDaConnPlaceholder           LanguageTextConstant = "DA_CONN_PLACEHOLDER"
+	LanguageTextConstantAuctionShowInBottom         LanguageTextConstant = "AUCTION_SHOW_IN_BOTTOM"
+	LanguageTextConstantAuctionSecondToChange       LanguageTextConstant = "AUCTION_SECOND_TO_CHANGE"
 )
