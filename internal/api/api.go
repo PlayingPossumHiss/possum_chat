@@ -22,6 +22,7 @@ type Api struct {
 func New(
 	port int,
 	getStyleUC GetStyleUC,
+	timer Timer,
 	listMessagesUC ListMessagesUC,
 	bottomTextWidgetUC BottomTextWidgetUC,
 	onlineGetter OnlineGetter,

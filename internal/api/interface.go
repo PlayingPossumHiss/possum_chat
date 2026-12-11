@@ -51,6 +51,13 @@ type AuctionService interface {
 	Reset()
 }
 
+type Timer interface {
+	SetTimerInSeconds(seconds int64)
+	GetTimerInSeconds() int64
+	ResetTimer()
+	AddSeconds(seconds int64)
+}
+
 type BottomTextWidgetUC interface {
 	Text() string
 }
