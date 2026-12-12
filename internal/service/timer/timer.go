@@ -28,6 +28,10 @@ func (s *Service) init() {
 		s.mx.Lock()
 		if !s.isStopped && s.secondLeft > 0 {
 			s.secondLeft--
+			if s.secondLeft == 0 {
+				// Дошли до нуля — отсчёт останавливается сам.
+				s.isStopped = true
+			}
 		}
 		s.mx.Unlock()
 	}

@@ -6,6 +6,7 @@ document.addEventListener("DOMContentLoaded", function() {
 })
 
 const API = "/api/v1/auction";
+const TIMER_API = "/api/v1/auction/timer";
 const INCOMING_REFRESH_MS = 200;
 const TIMER_TICK_MS = 200;
 const ERROR_HIDE_MS = 4000;
@@ -18,9 +19,12 @@ const HMS_PARTS = 3;
 const HMS_PAD = 2;
 
 function createApp() {
-    // Момент (Date.now()) окончания отсчёта; отсчёт пересчитывается от него на каждом тике,
-    // чтобы не «уплывать» при троттлинге таймеров в фоновой вкладке.
+    // Состояние таймера живёт на сервере (GET/POST TIMER_API), страница его только показывает.
+    // Момент (Date.now()) окончания отсчёта пересчитывается от остатка на сервере при каждом опросе;
+    // между опросами отсчёт считается от него, чтобы не «уплывать» при троттлинге фоновой вкладки.
     let timerEndsAt = 0;
+    // Пока идёт запрос на изменение таймера, ответы опроса не применяются, чтобы не мигало старым состоянием.
+    let timerPending = false;
 
     const app = new Vue({
         el: '#app',
@@ -50,32 +54,37 @@ function createApp() {
                     return;
                 }
 
-                timerEndsAt = Date.now() + app.timerRemainingSec * MS_IN_SECOND;
-                app.timerRunning = true;
+                const seconds = app.timerRemainingSec;
+                sendTimer("start", null, function() {
+                    applyTimerState(true, seconds);
+                });
             },
 
             stopTimer: function() {
-                app.timerRemainingSec = remainingSec(timerEndsAt);
-                app.timerRunning = false;
-                app.timerInput = formatHMS(app.timerRemainingSec);
+                const seconds = currentRemainingSec();
+                sendTimer("stop", null, function() {
+                    applyTimerState(false, seconds);
+                });
             },
 
+            // +N только прибавляет время (запущенному или остановленному) и никогда не запускает.
             addMinutes: function(minutes) {
                 const deltaSec = minutes * SECONDS_IN_MINUTE;
-                if (app.timerRunning) {
-                    timerEndsAt += deltaSec * MS_IN_SECOND;
-                    return;
-                }
-
-                app.timerRemainingSec += deltaSec;
-                app.timerInput = formatHMS(app.timerRemainingSec);
+                const running = app.timerRunning;
+                const seconds = currentRemainingSec();
+                sendTimer("add_seconds", {delta: deltaSec}, function() {
+                    applyTimerState(running, seconds + deltaSec);
+                });
             },
 
             onTimerInput: function() {
                 const parsed = parseHMS(app.timerInput);
-                if (parsed !== null) {
-                    app.timerRemainingSec = parsed;
+                if (parsed === null) {
+                    return;
                 }
+
+                app.timerRemainingSec = parsed;
+                sendTimer("set", {seconds: parsed});
             },
 
             applyName: function(variant) {
@@ -287,12 +296,81 @@ function createApp() {
         return Number(match[1]) * KOPECKS_IN_RUBLE + Number(fraction);
     }
 
+    // resetAuction очищает варианты и входящие донаты на сервере — после подтверждения.
+    function resetAuction() {
+        if (!confirm("Аукцион будет сброшен. Вы уверены?")) {
+            return;
+        }
+
+        callApi(API + "/reset", "POST", null, function() {
+            app.draggedId = null;
+            app.dragOver = 0;
+            refreshVariants();
+            refreshIncoming();
+        }, onError);
+    }
+
+    // Кнопка сброса стоит в nav вне корня Vue, поэтому вешаем обработчик напрямую.
+    document.getElementById("auction-reset").addEventListener("click", resetAuction);
+
     refreshVariants();
     refreshIncoming();
+    refreshTimer();
     setInterval(refreshIncoming, INCOMING_REFRESH_MS);
+    setInterval(refreshTimer, INCOMING_REFRESH_MS);
     setInterval(tickTimer, TIMER_TICK_MS);
 
-    // tickTimer — пересчитывает остаток от момента окончания; на нуле останавливает.
+    // currentRemainingSec — сколько секунд осталось прямо сейчас (для запущенного — на момент клика).
+    function currentRemainingSec() {
+        return app.timerRunning ? remainingSec(timerEndsAt) : app.timerRemainingSec;
+    }
+
+    // sendTimer — POST TIMER_API/<action>; пока запрос идёт, опрос таймера не применяется.
+    function sendTimer(action, body, onSuccess) {
+        timerPending = true;
+        callApi(TIMER_API + "/" + action, "POST", body, function() {
+            timerPending = false;
+            onSuccess();
+        }, function(xhr) {
+            timerPending = false;
+            onError(xhr);
+        });
+    }
+
+    // applyTimerState применяет состояние таймера: запущенному ставит новый момент окончания.
+    function applyTimerState(isRunning, seconds) {
+        app.timerRemainingSec = Math.max(seconds, 0);
+        app.timerRunning = isRunning;
+        if (isRunning) {
+            timerEndsAt = Date.now() + app.timerRemainingSec * MS_IN_SECOND;
+            return;
+        }
+
+        app.timerInput = formatHMS(app.timerRemainingSec);
+    }
+
+    // refreshTimer берёт состояние таймера с сервера. Пока поле времени в фокусе (его редактируют),
+    // остановленный таймер не перезаписывается, чтобы не мешать вводу.
+    function refreshTimer() {
+        if (timerPending) {
+            return;
+        }
+
+        callApi(TIMER_API, "GET", null, function(xhr) {
+            if (timerPending) {
+                return;
+            }
+
+            const isRunning = xhr.response.is_running;
+            if (!isRunning && document.activeElement && document.activeElement.id === "timer-input") {
+                return;
+            }
+
+            applyTimerState(isRunning, xhr.response.seconds_left);
+        });
+    }
+
+    // tickTimer — между опросами пересчитывает остаток от момента окончания; на нуле останавливает.
     function tickTimer() {
         if (!app.timerRunning) {
             return;
@@ -300,9 +378,7 @@ function createApp() {
 
         app.timerRemainingSec = remainingSec(timerEndsAt);
         if (app.timerRemainingSec <= 0) {
-            app.timerRemainingSec = 0;
-            app.timerRunning = false;
-            app.timerInput = "00:00:00";
+            applyTimerState(false, 0);
         }
     }
 
