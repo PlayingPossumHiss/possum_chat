@@ -46,6 +46,16 @@ func (ui *UI) getSettingsTabContent() *fyne.Container {
 		ui.getShowOnlineSettingsView()...,
 	)
 
+	settingsContent = append(
+		settingsContent,
+		ui.getAuctionInWidgetView()...,
+	)
+
+	settingsContent = append(
+		settingsContent,
+		ui.getAuctionSecondsToChange()...,
+	)
+
 	version := ui.configStorage.Config().AppVersion
 	settingsContent = append(
 		settingsContent,
@@ -188,6 +198,55 @@ func (ui *UI) getShowOnlineSettingsView() []fyne.CanvasObject {
 	return []fyne.CanvasObject{
 		widget.NewLabel(ui.languageProvider.Local(entity.LanguageTextConstantSettingsShowOnline)),
 		showOnlineChecker,
+	}
+}
+
+func (ui *UI) getAuctionInWidgetView() []fyne.CanvasObject {
+	showAuctionInWidget := widget.NewCheck(
+		"",
+		func(newValue bool) {
+			err := ui.configStorage.UpdateConfig([]entity.ConfigUpdateOption{
+				func(c *entity.Config) {
+					c.Auction.ShowAuctionInWidget = newValue
+				},
+			})
+			if err != nil {
+				logger.Error(fmt.Errorf("error on update show auction %w", err))
+			}
+		},
+	)
+	showAuctionInWidget.SetChecked(ui.configStorage.Config().Auction.ShowAuctionInWidget)
+
+	return []fyne.CanvasObject{
+		widget.NewLabel(ui.languageProvider.Local(entity.LanguageTextConstantAuctionShowInBottom)),
+		showAuctionInWidget,
+	}
+}
+
+func (ui *UI) getAuctionSecondsToChange() []fyne.CanvasObject {
+	auctionSecondsToChangeField := widget.NewEntry()
+	auctionSecondsToChangeField.SetText(strconv.Itoa(ui.configStorage.Config().Auction.SecondsToSwitchVariantsInWidget))
+	auctionSecondsToChangeField.OnChanged = func(s string) {
+		newValue, err := strconv.Atoi(auctionSecondsToChangeField.Text)
+		if err != nil {
+			logger.Warn(fmt.Sprintf("try to change auction seconds to change to invalid value %s", auctionSecondsToChangeField.Text))
+			auctionSecondsToChangeField.SetText(strconv.Itoa(ui.configStorage.Config().Auction.SecondsToSwitchVariantsInWidget))
+
+			return
+		}
+		err = ui.configStorage.UpdateConfig([]entity.ConfigUpdateOption{
+			func(target *entity.Config) {
+				target.Auction.SecondsToSwitchVariantsInWidget = newValue
+			},
+		})
+		if err != nil {
+			logger.Error(fmt.Errorf("failed to update config: %w", err))
+		}
+	}
+
+	return []fyne.CanvasObject{
+		widget.NewLabel(ui.languageProvider.Local(entity.LanguageTextConstantAuctionSecondToChange)),
+		auctionSecondsToChangeField,
 	}
 }
 

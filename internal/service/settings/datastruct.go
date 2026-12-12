@@ -10,7 +10,7 @@ const (
 	configPath = "./config.json"
 )
 
-var currentVersion = "1.3"
+var currentVersion = "1.4"
 
 const appVerssion = "v1.3.2"
 
@@ -18,9 +18,15 @@ type config struct {
 	Connections configConnections `json:"connections"`
 	Logging     configLogging     `json:"loging"`
 	View        configView        `json:"view"`
+	Auction     configAuction     `json:"auction"`
 	UI          configUI          `json:"ui"`
 	Port        int               `json:"port"`
 	Version     string            `json:"version"`
+}
+
+type configAuction struct {
+	ShowAuctionInWidget             bool `json:"show_auction_in_widget"`
+	SecondsToSwitchVariantsInWidget int  `json:"seconds_to_switch_variants_in_widget"`
 }
 
 type configUI struct {

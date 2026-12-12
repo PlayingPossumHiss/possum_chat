@@ -27,6 +27,7 @@ import (
 	youtube_scraper "github.com/PlayingPossumHiss/possum_chat/internal/service/scrapers/youtube"
 	"github.com/PlayingPossumHiss/possum_chat/internal/service/screen_title"
 	"github.com/PlayingPossumHiss/possum_chat/internal/service/settings"
+	"github.com/PlayingPossumHiss/possum_chat/internal/service/timer"
 	"github.com/PlayingPossumHiss/possum_chat/internal/ui"
 	"github.com/PlayingPossumHiss/possum_chat/internal/use_case/get_online"
 	"github.com/PlayingPossumHiss/possum_chat/internal/use_case/get_style"
@@ -49,6 +50,7 @@ type Container struct {
 	voter               *vote.Service
 	screenTitle         *screen_title.Service
 	hooks               *hooks.Service
+	timer               *timer.Service
 
 	// юзкейсы
 	watchSubscribersRunner *run_watch_scrapers.UseCase
@@ -250,11 +252,19 @@ func (c *Container) getSelfApi() (*api.Api, error) {
 
 	texter := c.getScreenMessage()
 
+	bottimTextUC := widget_bottom_text.New(
+		configService,
+		c.getTimer(),
+		texter,
+		c.getAuctionService(),
+	)
+
 	c.selfApi = api.New(
 		config.Port,
 		styleGetter,
+		c.getTimer(),
 		messageLister,
-		widget_bottom_text.New(texter, c.getAuctionService()),
+		bottimTextUC,
 		onlineScrapers,
 		texter,
 		voter,
@@ -262,6 +272,15 @@ func (c *Container) getSelfApi() (*api.Api, error) {
 	)
 
 	return c.selfApi, nil
+}
+
+func (c *Container) getTimer() *timer.Service {
+	if c.timer != nil {
+		return c.timer
+	}
+
+	c.timer = timer.New()
+	return c.timer
 }
 
 func (c *Container) getElectionStorage() *vote.Service {

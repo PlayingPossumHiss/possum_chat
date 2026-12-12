@@ -17,6 +17,8 @@
     <nav class="nav nav-pills px-3 py-2 bg-light border-bottom">
         <a class="nav-link active" href="/auction_app.html" aria-current="page">Донаты</a>
         <a class="nav-link" href="/auction_wheel.html">Колесо</a>
+        <button type="button" id="auction-reset" class="btn btn-sm btn-outline-danger ms-auto align-self-center"
+                title="Удалить все варианты и входящие донаты">Сброс аукциона</button>
     </nav>
     <div id="app" class="container-fluid" v-cloak>
         <div class="row g-3">
@@ -95,7 +97,7 @@
                 <!-- Таймер обратного отсчёта -->
                 <div class="timer-box mb-3">
                     <div v-if="timerRunning" class="timer-display font-monospace">{{ timerDisplay }}</div>
-                    <input v-else type="time" step="1" class="form-control form-control-lg font-monospace timer-input"
+                    <input v-else id="timer-input" type="time" step="1" class="form-control form-control-lg font-monospace timer-input"
                            title="ЧЧ:ММ:СС" v-model="timerInput" @input="onTimerInput">
                     <div class="d-flex flex-wrap gap-2 mt-2">
                         <button type="button" class="btn btn-sm btn-outline-primary" :disabled="timerRunning"

@@ -11,6 +11,8 @@ import (
 )
 
 type UseCase struct {
+	configStorage        ConfigStorage
+	timer                Timer
 	screenTitle          ScreenTitle
 	auctionService       AuctionService
 	currentVariant       int
@@ -18,13 +20,15 @@ type UseCase struct {
 	variantMx            *sync.Mutex
 }
 
-const secondsToChaneVariant = 60
-
 func New(
+	configStorage ConfigStorage,
+	timer Timer,
 	screenTitle ScreenTitle,
 	auctionService AuctionService,
 ) *UseCase {
 	return &UseCase{
+		configStorage:  configStorage,
+		timer:          timer,
 		screenTitle:    screenTitle,
 		auctionService: auctionService,
 		currentVariant: 0,
@@ -36,6 +40,10 @@ func (uc *UseCase) Text() string {
 	userTitle := uc.screenTitle.GetMessage()
 	if userTitle != "" {
 		return userTitle
+	}
+
+	if !uc.configStorage.Config().Auction.ShowAuctionInWidget {
+		return ""
 	}
 
 	auctionVariants := uc.auctionService.ListVariants()
@@ -55,12 +63,33 @@ func (uc *UseCase) Text() string {
 	}
 
 	variantName := variant.Name
-	lenLimit := 30
+	lenLimit := 40
 	if utf8.RuneCountInString(variantName) > lenLimit {
 		variantName = truncateRunes(variantName, lenLimit) + "…"
 	}
 
-	return fmt.Sprintf("Аук: (%d%%) %s", 100*variant.Sum/sum, variantName)
+	return fmt.Sprintf("Аук (%s): (%d%%) %s", uc.getTimeLeft(), 100*variant.Sum/sum, variantName)
+}
+
+func (uc *UseCase) getTimeLeft() string {
+	timeLeftInSeconds := uc.timer.GetTimerInSeconds()
+	if timeLeftInSeconds > 3599 {
+		return uc.getTimeLeftFromHours(timeLeftInSeconds)
+	}
+
+	return uc.getTimeLeftFromMinetes(timeLeftInSeconds)
+}
+
+func (uc *UseCase) getTimeLeftFromHours(timeLeftInSeconds int64) string {
+	hours := timeLeftInSeconds / 3600
+	minutes := (timeLeftInSeconds - hours*3600) / 60
+	return fmt.Sprintf("%02d:%02d", hours, minutes)
+}
+
+func (uc *UseCase) getTimeLeftFromMinetes(timeLeftInSeconds int64) string {
+	minutes := timeLeftInSeconds / 60
+	seconds := timeLeftInSeconds - minutes*60
+	return fmt.Sprintf("%02d:%02d", minutes, seconds)
 }
 
 func (uc *UseCase) chooseVariant(auctionVariants map[int]entity.AuctionVariant) entity.AuctionVariant {
@@ -68,7 +97,8 @@ func (uc *UseCase) chooseVariant(auctionVariants map[int]entity.AuctionVariant) 
 	defer uc.variantMx.Unlock()
 
 	currentVariant, has := auctionVariants[uc.currentVariant]
-	if time.Since(uc.currentVariantChange).Seconds() <= secondsToChaneVariant && has {
+	secondsToChaneVariant := uc.configStorage.Config().Auction.SecondsToSwitchVariantsInWidget
+	if time.Since(uc.currentVariantChange).Seconds() <= float64(secondsToChaneVariant) && has {
 		return currentVariant
 	}
 

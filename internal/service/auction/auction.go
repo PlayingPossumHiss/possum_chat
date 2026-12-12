@@ -66,6 +66,17 @@ func (s *Service) Handle(_ context.Context, message entity.Message) error {
 	return nil
 }
 
+func (s *Service) Reset() {
+	s.mxVariants.Lock()
+	defer s.mxVariants.Unlock()
+	s.mxIncomingVariants.Lock()
+	defer s.mxIncomingVariants.Unlock()
+
+	s.variants = map[int]entity.AuctionVariant{}
+	s.incomingVariants = map[uuid.UUID]entity.AuctionVariant{}
+	s.maxID = 0
+}
+
 // пробуем обработать как голосование за существующий
 func (s *Service) tryHandleAsVoteForExisted(message entity.Message) bool {
 	var voteRaw string

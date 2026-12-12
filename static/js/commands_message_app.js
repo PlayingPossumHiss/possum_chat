@@ -7,7 +7,7 @@ function createApp() {
     const commandField = document.querySelector('#message');
 
     callApi(
-        '/api/v1/widget_content',
+        '/api/v1/command/message',
         'GET',
         null,
         function(xhr) {
