@@ -13,3 +13,7 @@ type AuctionService interface {
 type ConfigStorage interface {
 	Config() entity.Config
 }
+
+type Timer interface {
+	GetTimerInSeconds() int64
+}

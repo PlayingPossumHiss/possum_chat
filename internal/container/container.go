@@ -254,6 +254,7 @@ func (c *Container) getSelfApi() (*api.Api, error) {
 
 	bottimTextUC := widget_bottom_text.New(
 		configService,
+		c.getTimer(),
 		texter,
 		c.getAuctionService(),
 	)
