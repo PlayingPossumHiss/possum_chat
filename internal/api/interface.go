@@ -56,6 +56,9 @@ type Timer interface {
 	GetTimerInSeconds() int64
 	ResetTimer()
 	AddSeconds(seconds int64)
+	Start()
+	Stop()
+	IsRunning() bool
 }
 
 type BottomTextWidgetUC interface {

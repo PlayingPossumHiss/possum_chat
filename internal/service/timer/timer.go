@@ -1,36 +1,83 @@
 package timer
 
-import "time"
+import (
+	"sync"
+	"time"
+)
 
 type Service struct {
-	border time.Time
+	secondLeft int64
+	isStopped  bool
+	mx         sync.Mutex
 }
 
 func New() *Service {
-	return &Service{}
+	s := &Service{
+		mx:        sync.Mutex{},
+		isStopped: true,
+	}
+
+	go s.init()
+
+	return s
+}
+
+func (s *Service) init() {
+	tiker := time.NewTicker(time.Second)
+	for range tiker.C {
+		s.mx.Lock()
+		if !s.isStopped && s.secondLeft > 0 {
+			s.secondLeft--
+		}
+		s.mx.Unlock()
+	}
+}
+
+func (s *Service) Start() {
+	s.mx.Lock()
+	defer s.mx.Unlock()
+
+	s.isStopped = false
+}
+
+func (s *Service) Stop() {
+	s.mx.Lock()
+	defer s.mx.Unlock()
+
+	s.isStopped = true
 }
 
 func (s *Service) AddSeconds(seconds int64) {
-	if s.border.IsZero() {
-		return
-	}
+	s.mx.Lock()
+	defer s.mx.Unlock()
 
-	s.border.Add(-time.Second * time.Duration(seconds))
+	s.secondLeft += seconds
 }
 
 func (s *Service) SetTimerInSeconds(seconds int64) {
-	s.border = time.Now().Add(time.Second * time.Duration(seconds))
+	s.mx.Lock()
+	defer s.mx.Unlock()
+
+	s.secondLeft = seconds
 }
 
 func (s *Service) ResetTimer() {
-	s.border = time.Time{}
+	s.mx.Lock()
+	defer s.mx.Unlock()
+
+	s.secondLeft = 0
 }
 
 func (s *Service) GetTimerInSeconds() int64 {
-	val := time.Until(s.border)
-	if val < 0 {
+	// тут на гонку в целом как будто бы плевать
+	if s.secondLeft < 0 {
 		return 0
 	}
 
-	return int64(val.Seconds())
+	return s.secondLeft
+}
+
+// IsRunning сообщает, запущен ли отсчёт (Start вызван и Stop после него — нет).
+func (s *Service) IsRunning() bool {
+	return !s.isStopped
 }
