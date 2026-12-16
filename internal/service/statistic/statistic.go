@@ -14,35 +14,48 @@ import (
 )
 
 type Service struct {
-	csvSaver        CsvSaver
-	onlineGetter    OnlineGetter
-	currentData     map[entity.Source]entity.StatisticElement
-	mx              *sync.Mutex
-	iterationTime   time.Time
-	intervalToFlush time.Duration
-	pathToSave      string
+	csvSaver      CsvSaver
+	onlineGetter  OnlineGetter
+	configStorage ConfigStorage
+	currentData   map[entity.Source]entity.StatisticElement
+	mx            *sync.Mutex
+	iterationTime time.Time
+	pathToSave    string
+	isEnabled     bool
 }
 
 func New(
 	csvSaver CsvSaver,
 	onlineGetter OnlineGetter,
+	configStorage ConfigStorage,
 ) *Service {
 	service := &Service{
-		csvSaver:        csvSaver,
-		onlineGetter:    onlineGetter,
-		currentData:     map[entity.Source]entity.StatisticElement{},
-		mx:              &sync.Mutex{},
-		intervalToFlush: time.Minute,
-		pathToSave:      "./statistic.csv",
+		csvSaver:      csvSaver,
+		onlineGetter:  onlineGetter,
+		configStorage: configStorage,
+		currentData:   map[entity.Source]entity.StatisticElement{},
+		mx:            &sync.Mutex{},
+		pathToSave:    configStorage.Config().Statistic.Path,
+		isEnabled:     configStorage.Config().Statistic.UseStatictic,
 	}
-	service.iterationTime = time.Now().Truncate(service.intervalToFlush)
+	service.iterationTime = time.Now().Truncate(service.intervalToFlush())
 
-	go service.init()
+	go func() {
+		service.init()
+	}()
 
 	return service
 }
 
+func (s *Service) intervalToFlush() time.Duration {
+	return time.Minute * time.Duration(s.configStorage.Config().Statistic.MinutesToWrite)
+}
+
 func (s *Service) init() error {
+	if !s.isEnabled {
+		return nil
+	}
+
 	err := s.csvSaver.Create(
 		s.pathToSave,
 		[]string{
@@ -57,7 +70,7 @@ func (s *Service) init() error {
 		return fmt.Errorf("error on create file for statictic")
 	}
 
-	tiker := time.NewTicker(s.intervalToFlush)
+	tiker := time.NewTicker(s.intervalToFlush())
 	go func() {
 		for range tiker.C {
 			err := s.checkAndSaveStatictic()
@@ -71,6 +84,10 @@ func (s *Service) init() error {
 }
 
 func (s *Service) Handle(_ context.Context, message entity.Message) error {
+	if !s.isEnabled {
+		return nil
+	}
+
 	s.mx.Lock()
 	defer s.mx.Unlock()
 
@@ -131,7 +148,10 @@ func (s *Service) checkAndSaveStatictic() error {
 		csvRows = append(csvRows, row)
 	}
 
-	err := s.csvSaver.Append(s.pathToSave, csvRows)
+	err := s.csvSaver.Append(
+		s.pathToSave,
+		csvRows,
+	)
 	if err != nil {
 		return fmt.Errorf("error on save statistic: %w", err)
 	}
@@ -143,7 +163,7 @@ func (s *Service) getStaticticToSave() []entity.StatisticElement {
 	s.mx.Lock()
 	defer s.mx.Unlock()
 
-	s.iterationTime = time.Now().Truncate(s.intervalToFlush)
+	s.iterationTime = time.Now().Truncate(s.intervalToFlush())
 
 	if len(s.currentData) == 0 {
 		return nil

@@ -33,12 +33,21 @@ func configFromJson(src config) (entity.Config, error) {
 	return entity.Config{
 		Connections: connectionsFromJson(src.Connections),
 		Auction:     auctionFromJson(src.Auction),
+		Statistic:   statisticFormJson(src.Statistic),
 		Logging:     logging,
 		View:        view,
 		UI:          entity.ConfigUI{Lang: lang},
 		Port:        src.Port,
 		AppVersion:  appVerssion,
 	}, nil
+}
+
+func statisticFormJson(src configStatistic) entity.ConfigStatistic {
+	return entity.ConfigStatistic{
+		UseStatictic:   src.UseStatictic,
+		Path:           src.Path,
+		MinutesToWrite: src.MinutesToWrite,
+	}
 }
 
 func auctionFromJson(src configAuction) entity.ConfigAuction {
@@ -157,10 +166,19 @@ func configToJson(src entity.Config) config {
 			TimeToDeleteMessage: src.View.TimeToDeleteMessage.String(),
 			ShowUserCount:       src.View.ShowUserCount,
 		},
-		UI:      configUI{Lang: langToJson(src.UI.Lang)},
-		Auction: autionToJson(src.Auction),
-		Port:    src.Port,
-		Version: currentVersion,
+		Statistic: staticticToJson(src.Statistic),
+		UI:        configUI{Lang: langToJson(src.UI.Lang)},
+		Auction:   autionToJson(src.Auction),
+		Port:      src.Port,
+		Version:   currentVersion,
+	}
+}
+
+func staticticToJson(src entity.ConfigStatistic) configStatistic {
+	return configStatistic{
+		UseStatictic:   src.UseStatictic,
+		Path:           src.Path,
+		MinutesToWrite: src.MinutesToWrite,
 	}
 }
 

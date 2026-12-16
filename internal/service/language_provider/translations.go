@@ -18,6 +18,10 @@ var (
 			entity.ConfigLangEn: "Settings",
 			entity.ConfigLangRu: "Настройки",
 		},
+		entity.LanguageTextConstantSettingsStatisticTab: {
+			entity.ConfigLangEn: "Statictic",
+			entity.ConfigLangRu: "Статистика",
+		},
 		entity.LanguageTextConstantConnectionSourcesHead: {
 			entity.ConfigLangEn: "Sources",
 			entity.ConfigLangRu: "Источники",
@@ -129,6 +133,18 @@ var (
 		entity.LanguageTextConstantAuctionSecondToChange: {
 			entity.ConfigLangEn: "Auction: second to change",
 			entity.ConfigLangRu: "Аукцион: секунд на смену",
+		},
+		entity.LanguageTextConstantUseStatistic: {
+			entity.ConfigLangEn: "Use statictic (require restart)",
+			entity.ConfigLangRu: "Писать статистику (требует перезапуск)",
+		},
+		entity.LanguageTextConstantStatisticPath: {
+			entity.ConfigLangEn: "Statistic path (require restart)",
+			entity.ConfigLangRu: "Путь к статистике (требует перезапуск)",
+		},
+		entity.LanguageTextConstantStatisticMinutesToWrite: {
+			entity.ConfigLangEn: "Minuts to dump statistic",
+			entity.ConfigLangRu: "Период статистики (мин.)",
 		},
 	}
 )

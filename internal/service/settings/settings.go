@@ -133,6 +133,15 @@ func upgradeConfig(src config) config {
 		src.Version = "1.4"
 	}
 
+	if src.Version == "1.4" {
+		src.Statistic = configStatistic{
+			UseStatictic:   true,
+			Path:           "./statistic.csv",
+			MinutesToWrite: 1,
+		}
+		src.Version = "1.5"
+	}
+
 	return src
 }
 

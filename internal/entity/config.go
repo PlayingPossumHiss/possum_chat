@@ -9,8 +9,15 @@ type Config struct {
 	View        ConfigView
 	UI          ConfigUI
 	Auction     ConfigAuction
+	Statistic   ConfigStatistic
 	Port        int
 	AppVersion  string
+}
+
+type ConfigStatistic struct {
+	UseStatictic   bool
+	Path           string
+	MinutesToWrite int
 }
 
 type ConfigAuction struct {

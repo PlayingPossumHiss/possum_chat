@@ -10,3 +10,7 @@ type CsvSaver interface {
 type OnlineGetter interface {
 	GetOnline() map[entity.Source]int64
 }
+
+type ConfigStorage interface {
+	Config() entity.Config
+}

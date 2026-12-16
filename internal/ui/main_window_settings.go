@@ -117,6 +117,36 @@ func (ui *UI) getSettingsTabContent() *fyne.Container {
 	return grid
 }
 
+func (ui *UI) getSettingsStaticticTabContent() *fyne.Container {
+	const itemsInLine = 2
+
+	settingsContent := make([]fyne.CanvasObject, 0, itemsInLine*len(ui.scrapers))
+
+	settingsContent = append(
+		settingsContent,
+		ui.getUseStatictic()...,
+	)
+
+	settingsContent = append(
+		settingsContent,
+		ui.getStatisticPath()...,
+	)
+
+	settingsContent = append(
+		settingsContent,
+		ui.getStatisticMinutesToWrite()...,
+	)
+
+	grid := container.NewVBox(
+		container.New(
+			layout.NewGridLayout(itemsInLine),
+			settingsContent...,
+		),
+	)
+
+	return grid
+}
+
 func (ui *UI) getTimeToHideSettingsView() []fyne.CanvasObject {
 	timeToHideField := widget.NewEntry()
 	timeToHideField.SetText(strconv.Itoa(int(ui.configStorage.Config().View.TimeToHideMessage.Seconds())))
@@ -198,6 +228,75 @@ func (ui *UI) getShowOnlineSettingsView() []fyne.CanvasObject {
 	return []fyne.CanvasObject{
 		widget.NewLabel(ui.languageProvider.Local(entity.LanguageTextConstantSettingsShowOnline)),
 		showOnlineChecker,
+	}
+}
+
+func (ui *UI) getUseStatictic() []fyne.CanvasObject {
+	field := widget.NewCheck(
+		"",
+		func(newValue bool) {
+			err := ui.configStorage.UpdateConfig([]entity.ConfigUpdateOption{
+				func(c *entity.Config) {
+					c.Statistic.UseStatictic = newValue
+				},
+			})
+			if err != nil {
+				logger.Error(fmt.Errorf("error on update show auction %w", err))
+			}
+		},
+	)
+	field.SetChecked(ui.configStorage.Config().Statistic.UseStatictic)
+
+	return []fyne.CanvasObject{
+		widget.NewLabel(ui.languageProvider.Local(entity.LanguageTextConstantUseStatistic)),
+		field,
+	}
+}
+
+func (ui *UI) getStatisticPath() []fyne.CanvasObject {
+	field := widget.NewEntry()
+	field.SetText(ui.configStorage.Config().Statistic.Path)
+	field.OnChanged = func(s string) {
+		err := ui.configStorage.UpdateConfig([]entity.ConfigUpdateOption{
+			func(target *entity.Config) {
+				target.Statistic.Path = field.Text
+			},
+		})
+		if err != nil {
+			logger.Error(fmt.Errorf("failed to update config: %w", err))
+		}
+	}
+
+	return []fyne.CanvasObject{
+		widget.NewLabel(ui.languageProvider.Local(entity.LanguageTextConstantStatisticPath)),
+		field,
+	}
+}
+
+func (ui *UI) getStatisticMinutesToWrite() []fyne.CanvasObject {
+	field := widget.NewEntry()
+	field.SetText(strconv.Itoa(ui.configStorage.Config().Statistic.MinutesToWrite))
+	field.OnChanged = func(s string) {
+		newValue, err := strconv.Atoi(field.Text)
+		if err != nil {
+			logger.Warn(fmt.Sprintf("try to change statistic  minutes to write to invalid value %s", field.Text))
+			field.SetText(strconv.Itoa(ui.configStorage.Config().Statistic.MinutesToWrite))
+
+			return
+		}
+		err = ui.configStorage.UpdateConfig([]entity.ConfigUpdateOption{
+			func(target *entity.Config) {
+				target.Statistic.MinutesToWrite = newValue
+			},
+		})
+		if err != nil {
+			logger.Error(fmt.Errorf("failed to update config: %w", err))
+		}
+	}
+
+	return []fyne.CanvasObject{
+		widget.NewLabel(ui.languageProvider.Local(entity.LanguageTextConstantStatisticMinutesToWrite)),
+		field,
 	}
 }
 

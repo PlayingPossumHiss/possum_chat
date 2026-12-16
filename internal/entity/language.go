@@ -6,6 +6,7 @@ const (
 	LanguageTextConstantConnectionsTab              LanguageTextConstant = "CONNECTIONS_TAB"
 	LanguageTextConstantCSSTab                      LanguageTextConstant = "CSS_TAB"
 	LanguageTextConstantSettingsTab                 LanguageTextConstant = "SETTINGS_TAB"
+	LanguageTextConstantSettingsStatisticTab        LanguageTextConstant = "SETTINGS_STATISTIC_TAB"
 	LanguageTextConstantConnectionSourcesHead       LanguageTextConstant = "CONNECTION_SOURCES_HEAD"
 	LanguageTextConstantConnectionSwitchesHead      LanguageTextConstant = "CONNECTION_SWITCHES_HEAD"
 	LanguageTextConstantConnectionKeysHead          LanguageTextConstant = "CONNECTION_KEYS_HEAD"
@@ -34,4 +35,7 @@ const (
 	LanguageTextConstantDaConnPlaceholder           LanguageTextConstant = "DA_CONN_PLACEHOLDER"
 	LanguageTextConstantAuctionShowInBottom         LanguageTextConstant = "AUCTION_SHOW_IN_BOTTOM"
 	LanguageTextConstantAuctionSecondToChange       LanguageTextConstant = "AUCTION_SECOND_TO_CHANGE"
+	LanguageTextConstantUseStatistic                LanguageTextConstant = "SETTINGS_STATISTIC_USE"
+	LanguageTextConstantStatisticPath               LanguageTextConstant = "SETTINGS_STATISTIC_PATH"
+	LanguageTextConstantStatisticMinutesToWrite     LanguageTextConstant = "SETTINGS_STATISTIC_MINUTES_TO_WRITE"
 )

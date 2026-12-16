@@ -490,9 +490,15 @@ func (c *Container) getStaticticService() (*statistic.Service, error) {
 		return nil, err
 	}
 
+	configService, err := c.getConfig()
+	if err != nil {
+		return nil, err
+	}
+
 	c.statistic = statistic.New(
 		csv_saver.New(),
 		onlineGetter,
+		configService,
 	)
 
 	return c.statistic, nil
