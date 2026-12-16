@@ -79,6 +79,11 @@ func (ui *UI) newMainWindow() error {
 		ui.getSettingsTabContent(),
 	))
 
+	tabs.Append(container.NewTabItem(
+		ui.languageProvider.Local(entity.LanguageTextConstantSettingsStatisticTab),
+		ui.getSettingsStaticticTabContent(),
+	))
+
 	mainWindow.SetContent(tabs)
 
 	ui.mainWindow = mainWindow

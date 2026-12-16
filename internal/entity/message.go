@@ -38,3 +38,20 @@ const (
 func (s Source) KeyIsSecret() bool {
 	return s == SourceDonationAlerts
 }
+
+func (s Source) String() string {
+	switch s {
+	case SourceKick:
+		return "kick"
+	case SourceDonationAlerts:
+		return "donation alerts"
+	case SourceTwitch:
+		return "twitch"
+	case SourceVkPlayLive:
+		return "vk play"
+	case SourceYoutube:
+		return "youtube"
+	}
+
+	return ""
+}
