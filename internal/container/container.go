@@ -13,6 +13,7 @@ import (
 	"github.com/PlayingPossumHiss/possum_chat/internal/infra/clients/vk_play_live_api"
 	"github.com/PlayingPossumHiss/possum_chat/internal/service/app_updater"
 	"github.com/PlayingPossumHiss/possum_chat/internal/service/auction"
+	csv_saver "github.com/PlayingPossumHiss/possum_chat/internal/service/csv_saver"
 	vote "github.com/PlayingPossumHiss/possum_chat/internal/service/election"
 	"github.com/PlayingPossumHiss/possum_chat/internal/service/hooks"
 	"github.com/PlayingPossumHiss/possum_chat/internal/service/hooks/text"
@@ -27,6 +28,7 @@ import (
 	youtube_scraper "github.com/PlayingPossumHiss/possum_chat/internal/service/scrapers/youtube"
 	"github.com/PlayingPossumHiss/possum_chat/internal/service/screen_title"
 	"github.com/PlayingPossumHiss/possum_chat/internal/service/settings"
+	"github.com/PlayingPossumHiss/possum_chat/internal/service/statistic"
 	"github.com/PlayingPossumHiss/possum_chat/internal/service/timer"
 	"github.com/PlayingPossumHiss/possum_chat/internal/ui"
 	"github.com/PlayingPossumHiss/possum_chat/internal/use_case/get_online"
@@ -51,6 +53,7 @@ type Container struct {
 	screenTitle         *screen_title.Service
 	hooks               *hooks.Service
 	timer               *timer.Service
+	statistic           *statistic.Service
 
 	// юзкейсы
 	watchSubscribersRunner *run_watch_scrapers.UseCase
@@ -459,16 +462,40 @@ func (c *Container) getHookService() (*hooks.Service, error) {
 		return nil, err
 	}
 
+	statictic, err := c.getStaticticService()
+	if err != nil {
+		return nil, err
+	}
+
 	hooksService := hooks.New(
 		[]entity.Hook{
 			voter,
 			texter,
 			c.getAuctionService(),
+			statictic,
 		},
 	)
 	c.hooks = hooksService
 
 	return c.hooks, nil
+}
+
+func (c *Container) getStaticticService() (*statistic.Service, error) {
+	if c.statistic != nil {
+		return c.statistic, nil
+	}
+
+	onlineGetter, err := c.getOnlineScraper()
+	if err != nil {
+		return nil, err
+	}
+
+	c.statistic = statistic.New(
+		csv_saver.New(),
+		onlineGetter,
+	)
+
+	return c.statistic, nil
 }
 
 func (c *Container) getVoter() (*vote_hook.Service, error) {
