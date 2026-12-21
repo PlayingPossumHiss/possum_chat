@@ -13,6 +13,8 @@ Module path: `github.com/PlayingPossumHiss/possum_chat` (Go 1.27).
 5. The widget page polls `/api/v1/messages` and renders the merged chat plus per-source online counts.
 6. The streamer can run a chat poll (`--vote variant1;variant2`); viewers vote by number and the results render on a separate `/widget.html` page (see [Voting](#voting)).
 7. The streamer can show arbitrary text on the same widget page with `--message` (see [Text](#text)).
+8. Donations become auction lots: the streamer runs the auction from `/auction_app.html` and spins the wheel on `/auction_wheel.html`; while an auction has variants, the widget shows a rotating `Аук (MM:SS): (NN%) name` line (see [Auction](#auction)).
+9. Optionally, per-source chat statistics (online / comments / unique authors) are appended to a CSV file every N minutes (see [Statistic](#statistic)).
 
 ## Commands
 
@@ -33,9 +35,9 @@ Entrypoint is `cmd/main.go`. Run via `go run ./cmd/main.go` or the built binary.
 
 Manual DI composition root in `internal/container/` (`Container` with lazy singleton getters — `getXxx()` methods). Wire new services/use-cases there.
 
-- `internal/entity` — shared structs & enums (message, config, scraper state, language constants)
-- `internal/service` — business services (settings, message_queue, logger, language_provider, app_updater, scrapers, hooks, hooks/vote, hooks/text, election, screen_title)
-- `internal/use_case` — use cases (list_messages, get_online, get_style, run_watch_scrapers, send_test_messages)
+- `internal/entity` — shared structs & enums (message, config, scraper state, auction variant, statistic element, language constants)
+- `internal/service` — business services (settings, message_queue, logger, language_provider, app_updater, scrapers, hooks, hooks/vote, hooks/text, election, screen_title, auction, timer, statistic, csv_saver)
+- `internal/use_case` — use cases (list_messages, get_online, get_style, run_watch_scrapers, send_test_messages, widget_bottom_text)
 - `internal/api` — gin HTTP handlers (self API + widget)
 - `internal/ui` — Fyne desktop UI
 - `internal/infra/clients/<source>` — external API/WS clients (one per source: youtube, twitch, kick, vk_play_live, donation_alerts, github)
@@ -59,18 +61,20 @@ source (YouTube/Twitch/Kick/VK Play Live/Donation Alerts)
    ▼                  ▼                   ▼                  ▼
  list_messages      get_online         send_test_messages  hooks.Service
  UseCase            UseCase            UseCase (GUI test)      │
-       │               │                              ┌───────┴────────┐
-       ▼               ▼                              ▼                ▼
-      GET /api/v1/messages (gin)  ──►  static/messages.html   vote hook    text hook
-                                        + messages.js (widget)      │            │
-                                                                    ▼            ▼
-                                                        election.Service  screen_title.Service
-                                                                    │            │
-                                                                    └─────┬──────┘
-                                                                          ▼
-                                                           GET /api/v1/widget_content
+       │               │                              ┌───────┼────────┬─────────────┬───────────────┐
+       ▼               ▼                              ▼       ▼        ▼             ▼               ▼
+      GET /api/v1/messages (gin)  ──►  static/messages.html   vote hook  text hook  auction hook  statistic hook
+                                        + messages.js (widget)      │          │           │              │
+                                                                    ▼          ▼           ▼              ▼
+                                                        election.Service  screen_title  auction.Service  statistic.Service
+                                                                    │          │           │              (CSV every N min)
+                                                                    └────┬─────┘           │
+                                                                         ▼                 │
+                                               widget_bottom_text.UseCase ◄────────────────┘ (+ timer.Service)
+                                                                         ▼
+                                                          GET /api/v1/widget_content
 
-(commands pages) POST /api/v1/command/{message,start_election,stop_election}
+(commands pages) GET/POST /api/v1/command/{message,start_election,stop_election}
       └─►  screen_title.Service / election.Service (напрямую, минуя hooks)
 ```
 
@@ -81,13 +85,16 @@ source (YouTube/Twitch/Kick/VK Play Live/Donation Alerts)
 - `message_queue.CleanOldMessages()` deletes messages older than `View.TimeToDeleteMessage` (no-op when it is `0`).
 - Online count: `get_online.UseCase.GetOnline()` returns `map[entity.Source]int64`, but only when `View.ShowUserCount` is true and the scraper `Status() == ScraperStateActive`.
 - `message_queue.PushMessages()` also passes every pushed message to the registered `entity.Hook` (the `hooks.Service`), asynchronously — one goroutine per message, the call wrapped in a 1 s timeout context; errors are logged. Hooks are wired in `container.getMessageQueueService()`.
-- `internal/service/hooks.Service` (`hooks/hooks.go`) is the aggregate hook: it holds a list of `entity.Hook`s and its `Handle(ctx, message)` runs **all** of them, joining errors with `errors.Join`. It is built once in `container.getHookService()` from `[]entity.Hook{voter, texter}` and is wired into `message_queue`.
+- `internal/service/hooks.Service` (`hooks/hooks.go`) is the aggregate hook: it holds a list of `entity.Hook`s and its `Handle(ctx, message)` runs **all** of them, joining errors with `errors.Join`. It is built once in `container.getHookService()` from `[]entity.Hook{voter, texter, auctionService, statisticService}` (in that order) and is wired into `message_queue`. Because `getHookService` builds the statistic service, the CSV file is created lazily on the first `getMessageQueueService()` call.
 - The vote hook (`internal/service/hooks/vote.Service`) implements `entity.Hook` and intercepts `--vote` commands, delegating vote state to `internal/service/election.Service` (see [Voting](#voting)).
 - The text hook (`internal/service/hooks/text.Service`) implements `entity.Hook` and intercepts `--message` commands, delegating the text to `internal/service/screen_title.Service` (see [Text](#text)).
+- The auction hook (`internal/service/auction.Service.Handle`) turns messages that carry a donation `Sum` into incoming variants or bids (see [Auction](#auction)).
+- The statistic hook (`internal/service/statistic.Service.Handle`) counts comments and unique authors per source (see [Statistic](#statistic)).
+- Hooks receive the message **as pushed** — `Sum` and `metainfo` items are available to them; `/api/v1/messages` serialises `metainfo` as plain `text`.
 
 ### Message model
 
-`entity.Message` has `ID`, `Source`, `User`, `Content []MessageContentItem`, `CreatedAt`. `MessageContentItem` is `{Type (text|image), Value}` — each source normalizes its native message (emotes/smiles become `image` items with absolute URLs) into this unified shape. `entity.Source` order: `Youtube=1, Twitch, Kick, VkPlayLive, DonationAlerts, Internal`. `SourceInternal` is not a real chat source — it is no longer produced by any code path (the `do_command` use case that built it was removed); `common.IsMessageFromAdmin` still returns `true` for it.
+`entity.Message` has `ID`, `Source`, `User`, `Content []MessageContentItem`, `CreatedAt`, `Sum *int64`. `Sum` is `nil` for ordinary chat messages and is set only by donation sources (Donation Alerts) to the **whole** amount in the donation currency (the fractional part is truncated) — `auction.Service.Handle` keys off it. `MessageContentItem` is `{Type (text|image|metainfo), Value}` — each source normalizes its native message (emotes/smiles become `image` items with absolute URLs) into this unified shape. `metainfo` is a text item that is *about* the message rather than the message itself (the `(100 ₽) ` donation prefix): it is rendered as text but excluded from the auction lot name. `entity.Source` order: `Youtube=1, Twitch, Kick, VkPlayLive, DonationAlerts, Internal`; `Source.String()` gives a human name (`youtube`, `twitch`, `kick`, `vk play`, `donation alerts`) used in the statistic CSV. `SourceInternal` is not a real chat source — it is no longer produced by any code path (the `do_command` use case that built it was removed); `common.IsMessageFromAdmin` still returns `true` for it.
 
 ## HTTP API
 
@@ -118,8 +125,9 @@ All served by gin in `internal/api/api.go` (release mode). Routes:
 | `GET /css/custom_style.css` | `cssCustomStyleCss` | custom CSS from `View.CssStyle` |
 | `GET /api/v1/messages` | `apiV1Messages` | messages + online counts |
 | `GET /api/v1/logging_status` | `apiV1LoggingStatus` | `{error_count, warn_count}` |
-| `GET /api/v1/widget_content` | `apiV1WidgetContent` | current poll results + streamer text (see [Voting](#voting) and [Text](#text)) |
+| `GET /api/v1/widget_content` | `apiV1WidgetContent` | current poll results + bottom text: the `--message` text or the auction line (see [Voting](#voting), [Text](#text) and [Auction line in the widget](#auction-line-in-the-widget-widget_bottom_text)) |
 | `POST /api/v1/command/message` | `apiV1CommandMessage` | set the `--message` overlay text from `{"text": "..."}` (see [Commands](#commands)) |
+| `GET /api/v1/command/message` | `apiV1CommandMessageGet` | current `--message` text as `{"text": "..."}` — only the user text, never the auction line (prefills `commands_message_app.html`) |
 | `POST /api/v1/command/start_election` | `apiV1CommandStartElection` | start a poll from `{"candidates": ["a","b"]}` |
 | `POST /api/v1/command/stop_election` | `apiV1CommandStopElection` | clear/stop the poll |
 | `GET /api/v1/auction/variants` | `apiV1AuctionVariants` | auction variants as an array (see [Auction](#auction)) |
@@ -140,6 +148,8 @@ All served by gin in `internal/api/api.go` (release mode). Routes:
 | `POST /api/v1/auction/timer/stop` | `apiV1AuctionTimerStop` | pause the countdown (remaining is kept), returns `null` |
 | `POST /api/v1/auction/timer/set` | `apiV1AuctionTimerSet` | set the remaining time from `{"seconds": N}`; `400` if negative; `0` resets |
 | `POST /api/v1/auction/timer/add_seconds` | `apiV1AuctionTimerAddSeconds` | add `{"delta": N}` (may be negative) to the remaining time, returns `null` |
+
+`gin.Logger` skips the high-frequency polled routes: `/api/v1/messages`, `/api/v1/logging_status`, `/api/v1/widget_content`, `/api/v1/auction/variants`, `/api/v1/auction/incoming_variants`, `/api/v1/auction/timer`.
 
 `GET /api/v1/messages` query param: `for_last` — a Go duration string (`time.ParseDuration`); overrides the hide window so the panel can show older messages.
 
@@ -165,7 +175,7 @@ Response shape:
 }
 ```
 
-`GET /api/v1/widget_content` response — `vote` is `[]` while no poll is active, `text` is `""` while no `--message` text is set:
+`GET /api/v1/widget_content` response — `vote` is `[]` while no poll is active, `text` is `""` while neither a `--message` text nor an auction line is available:
 
 ```json
 {
@@ -173,7 +183,7 @@ Response shape:
     {"text": "variant1", "count": 3},
     {"text": "variant2", "count": 1}
   ],
-  "text": "some text"
+  "text": "some text"        // or "Аук (04:59): (37%) вариант 2" while an auction runs
 }
 ```
 
@@ -184,7 +194,8 @@ Response shape:
 - `http://127.0.0.1:8081/messages_app.html?for_last=1h` — mobile viewing page. Scrollable list (the `rotate(180deg)` trick is disabled via `/css/mobile_app.css`), shows error/warn badges from `/api/v1/logging_status`, and has a nav menu (`Сообщения` / `Команды`).
 - `http://127.0.0.1:8081/commands_message_app.html` — mobile page to set the `--message` overlay text (a text field + button that `POST`s `{"text": ...}` to `/api/v1/command/message`).
 - `http://127.0.0.1:8081/commands_vote_app.html` — mobile page to start/stop a poll (add variants, `POST`s to `/api/v1/command/start_election` / `stop_election`).
-- `http://127.0.0.1:8081/widget.html` — poll widget: renders the current `--vote` results (hidden while no poll is active) and the current `--message` text (bottom-right). Polls `/api/v1/widget_content` every 250 ms.
+- `http://127.0.0.1:8081/widget.html` — poll widget: renders the current `--vote` results (hidden while no poll is active, top-right) and the bottom text (hidden while empty) in the bottom-left corner (`class="text no_bg_text bottom_text"`, `font-size: 3rem`, stroked white text without a background). The bottom text is the `--message` text or, when there is none, the auction line. Polls `/api/v1/widget_content` every 250 ms.
+- `http://127.0.0.1:8081/auction_app.html` — auction operator page; `http://127.0.0.1:8081/auction_wheel.html` — the wheel (see [Auction](#auction)).
 
 `static/js/messages.js` is shared by `messages.html` and `messages_app.html`. It polls `/api/v1/messages` every **50 ms** (reverses the array in JS, updates a Vue 2 app) and `/api/v1/logging_status` every **1 s**. The "newest at bottom" behavior comes from the CSS `transform: rotate(180deg)` trick plus the JS `.reverse()`.
 
@@ -204,23 +215,24 @@ Chat-driven polls. The streamer starts/ends them from their own chat, viewers vo
 
 ## Text (`--message`)
 
-Chat-driven text overlay. The streamer shows a line of text on `/widget.html` from their own chat; it renders in the bottom-right corner.
+Chat-driven text overlay. The streamer shows a line of text on `/widget.html` from their own chat; it renders in the bottom-left corner and takes priority over the auction line.
 
 - **Set**: the streamer posts `--message some text` — everything after `--message ` is displayed.
 - **Clear**: the streamer posts `--message` (no arguments) — the text is removed.
 - Only the streamer's own messages can set/clear it: `text.Service.isValidTextRequest` matches `message.User` case-insensitively (`EqualFold`) against the configured `channel_name` per source; supported for Kick, Twitch, YouTube and VK Play Live (Donation Alerts returns `false`).
 - State lives in `internal/service/screen_title.Service` (`message string`), mutex-protected (`sync.RWMutex`); `hooks/text.Service` delegates via `SetMessage` and `GetMessage` returns it.
-- The text hook (`hooks/text.Service`) is wired as an `entity.Hook` in `container.getHookService()`; the `screen_title.Service` is the shared storage, injected into `api.New` as the `ScreenTitle` interface for `/api/v1/widget_content`.
+- The text hook (`hooks/text.Service`) is wired as an `entity.Hook` in `container.getHookService()`; the `screen_title.Service` is the shared storage. `/api/v1/widget_content` no longer reads it directly — `widget_bottom_text.UseCase.Text()` returns the `--message` text first and falls back to the auction line (see [Auction line in the widget](#auction-line-in-the-widget-widget_bottom_text)).
 
 ## Commands
 
-The mobile pages let the streamer control the overlay from a phone instead of typing `--` in chat. Two pages and three endpoints replace the old single `/api/v1/command` + `do_command` pipeline.
+The mobile pages let the streamer control the overlay from a phone instead of typing `--` in chat. Two pages and four endpoints replace the old single `/api/v1/command` + `do_command` pipeline.
 
 - `commands_message_app.html` → `POST /api/v1/command/message` with `{"text": "..."}` — sets the `--message` overlay text (`""` clears it). Handler `apiV1CommandMessage` binds the JSON and calls `screen_title.Service.SetMessage` directly.
+- `commands_message_app.js` first calls `GET /api/v1/command/message` to prefill the field with the current text. It deliberately does **not** use `/api/v1/widget_content` for that: the widget's `text` can be the auto-generated auction line, and the editor must only show the real `--message` text.
 - `commands_vote_app.html` → `POST /api/v1/command/start_election` with `{"candidates": ["a","b"]}` and `POST /api/v1/command/stop_election` — start/clear the poll. Handlers call `election.Service.StartElection` / `StopElection` directly.
 - These endpoints write to `screen_title.Service` / `election.Service` **directly**, bypassing the chat hooks (`hooks.Service`); there is no per-user admin check on this path — the server is localhost-only.
 - Errors return `400` with `{"message": "..."}` (`responseError`); success returns `200` with `null`.
-- Wired in `container.getSelfApi()`: `api.New(..., c.getScreenMessage(), c.getElectionStorage(), ...)` — the same singletons the chat hooks use, so chat-driven and page-driven updates share state.
+- Wired in `container.getSelfApi()`: `api.New(config.Port, styleGetter, c.getTimer(), messageLister, bottomTextUC, onlineScrapers, texter, voter, c.getAuctionService())` — the same singletons the chat hooks use, so chat-driven and page-driven updates share state.
 
 ## Auction
 
@@ -229,11 +241,23 @@ Donation-driven auction: incoming donations become *incoming variants* (`auction
 - State lives in `internal/service/auction.Service` (two mutex-protected maps: `variants map[int]entity.AuctionVariant`, `incomingVariants map[uuid.UUID]entity.AuctionVariant`). The service is injected into `api.New` as the `AuctionService` interface (`internal/api/interface.go`).
 - The project uses a single uuid package everywhere: `github.com/google/uuid` (both `auction.Service` and `AuctionService`). Do not import the Go 1.27 stdlib `"uuid"` — its `uuid.UUID` type is not interchangeable.
 - `entity.AuctionVariant` is `{Name, Sum, IsOut}` (`Sum` is in kopecks); the API serialises it as `{"name", "sum", "is_out"}`.
+- **How a donation enters the auction** (`Service.Handle`): messages without `Sum` are ignored. If the **first** `text` content item, after trimming `#№` and spaces, is a number of an existing variant (`tryHandleAsVoteForExisted`), the donation is a bid for that variant — the incoming list is not touched. Otherwise it becomes a new incoming variant with a random uuid, `Name` = all `text` items joined by a space (the amount prefix is a `metainfo` item and is skipped) and `Sum = Sum × 100` (whole rubles → kopecks). The message is still a regular `entity.Message`, so the statistic hook counts it too.
+- **Known quirks (left as is):** the bid-for-existing path adds `*message.Sum` **without** the `× 100`, so a donation sent as `2` adds 100× less than the same donation sent as a new lot; `AddIncomingToVariant` with `to_variant = 0` assigns `id = len(variants) + 1` and does not bump `maxID`, so after deletions the next `AddVariant` can overwrite a merged lot.
 - `ListVariants` / `ListIncomingVariants` return maps, but the HTTP response is an **array** where the map key is added as the `id` field — `id` is an `int` for variants and a uuid string for incoming variants. Arrays are sorted by `id` for deterministic output.
 - Endpoints under `/api/v1/auction/...` (see the route table). Handler files follow the `api_v1_auction_<name>.go` + `_datastruct.go` convention; shared DTOs are in `api_v1_auction_datastruct.go`, validation errors in `api_v1_auction_variant_errors.go`.
 - Validation (`400` + `responseError`): `name` must be non-empty and `sum >= 0` for both add endpoints; `:id` must be a positive `int` (`variant`) or a valid uuid (`incoming_variant`); `incoming_id` must be a non-nil uuid; `to_variant` must be `>= 0` (`0` means "add as a new variant").
 - `OutOneVariant` / `ChooseWinner` return the chosen variant `id` as `{"id": N}`; `AddIncomingVariant` returns the created incoming `id` as `{"id": "<uuid>"}` (needed to merge it right away); all other mutating endpoints return `200` with `null`, same as the command endpoints.
 - There is no admin check on this path either — the server is localhost-only.
+
+### Auction line in the widget (`widget_bottom_text`)
+
+- `internal/use_case/widget_bottom_text.UseCase.Text()` is what `GET /api/v1/widget_content` returns as `text` (injected into `api.New` as `BottomTextWidgetUC`; dependencies are interfaces in `interface.go`: `ConfigStorage`, `Timer`, `ScreenTitle`, `AuctionService`). Priority:
+  1. the `--message` text, when set;
+  2. otherwise, when `Auction.ShowAuctionInWidget` is on and there are variants with a total `Sum > 0` — `Аук (MM:SS): (NN%) <name>`, where the time is the auction timer (`HH:MM` when more than an hour is left), `NN% = 100 × variant.Sum / Σsum` and the name is cut to 40 runes with `…`;
+  3. otherwise `""`.
+- The variant on display rotates: it is kept for `Auction.SecondsToSwitchVariantsInWidget` seconds, then the smallest id greater than the current one is taken (`chooseVariant`, mutex-protected). There is no background job — the switch happens on the widget's 250 ms poll, so the first poll after the interval returns the new variant. Out variants are not excluded.
+- Quirk: the wrap-around picks id `1`, not the smallest existing id; if variant `1` was deleted, the zero `AuctionVariant` (`(0%) ` with an empty name) is shown until the next switch.
+- The two settings live on the Settings tab (`Аукцион: в виджете`, `Аукцион: секунд на смену`) and apply immediately — no restart.
 
 ### Auction operator page (`/auction_app.html`)
 
@@ -264,6 +288,16 @@ Vue 2 + Bootstrap 5 (both from jsdelivr, so the page needs internet) + plain XHR
 - **Spin flow:** controls lock → the API is called immediately (`ChooseWinner` in Simple, `OutOneVariant` in Knockout) but the returned `id` is withheld → the rotor gets `rotation += 5 × 360° + δ`, where `δ` puts the sector's mid-angle (± 40 % of its half-width, random jitter) under the needle, animated with `transition: transform Ns cubic-bezier(0.15,0.7,0.1,1)` → after `N` seconds (`setTimeout`, not `transitionend`) the result is revealed, the highlight is set, and the lists/wheel are rebuilt. Variants are polled every 500 ms (chances are recomputed locally from them), but polling is **skipped while spinning** so an out variant is not struck through before the wheel stops.
 - Files: `static/auction_wheel.html`, `static/js/auction_wheel.js`, `static/css/auction_wheel.css`.
 
+## Statistic
+
+Per-source chat statistics dumped to a CSV file: `internal/service/statistic` (the hook + flush loop) and `internal/service/csv_saver` (plain `encoding/csv` file helper). Enabled by default via the `1.4 → 1.5` migration.
+
+- `statistic.Service` implements `entity.Hook` and is the **last** hook in `container.getHookService()` (`getStaticticService` — the "statictic" typo is in the getter, the entity fields and the JSON key, keep it). Dependencies are interfaces in `statistic/interface.go`: `CsvSaver` (`csv_saver.New()`), `OnlineGetter` (the `get_online` use case, so it honours `View.ShowUserCount` and the active-scraper check) and `ConfigStorage` (`settings.Service`).
+- **Collect** (`Handle`): no-op while `Statistic.UseStatictic` is false. Otherwise, under a mutex, it increments `Comments` and adds `message.User` to the `ChatMembers` set of `currentData[message.Source]` (`map[entity.Source]entity.StatisticElement`, `entity/statistic.go`). The source row is created lazily on its first message.
+- **Flush** (`checkAndSaveStatictic`): `New` spawns `init()` in a goroutine, which **deletes and re-creates** the CSV with the header (`created at,source,online,comments,chat members`) and starts its own `time.Ticker` with the `Statistic.MinutesToWrite` interval. Every tick it takes and resets `currentData`, asks `GetOnline()` and writes one row per source: `time.DateTime` (flush time truncated to the interval), `Source.String()`, `online`, `comments`, `len(ChatMembers)`. Sources that had no messages but `online > 0` still get a row with zero comments. A tick with nothing to report writes nothing. Flush errors are logged; the `init()` error (e.g. an unwritable path) is discarded by the goroutine.
+- **Snapshot on start**: `pathToSave`, `isEnabled` and the ticker interval are read once in `New` / `init` — hence the "require restart" labels in the UI. `MinutesToWrite` is re-read from the config for every truncation, but the running ticker keeps the old period.
+- No tests and no mocks exist for `statistic`, `csv_saver`, `timer` or `widget_bottom_text` yet — add their interfaces to `mock-generate` before writing them. `statistic.New` starts goroutines and reads `time.Now` directly (not `utils_time.Clock`), so it is not unit-testable as is.
+
 ## Sources
 
 Per-source connection key (stored in `config.json` under `connections`) and transport:
@@ -274,7 +308,7 @@ Per-source connection key (stored in `config.json` under `connections`) and tran
 | Twitch | `channel_name` — without @ | Chat via `go-twitch-irc/v4` anonymous client (WebSocket). Online by scraping the channel page HTML for `clientId="..."`, then a GraphQL POST (`gqlURL`) with that client id. |
 | Kick | `channel_name` | REST `https://kick.com/api/v2/channels/<name>` for room id + online; chat via WebSocket Pusher subscribe `chatrooms.<id>.v2`. |
 | VK Play Live | `channel_name` | REST `https://api.live.vkvideo.ru/v1/channel/<name>` (user id) and `/v1/ws/connect` (ws token); chat + online via WebSocket `wss://pubsub.live.vkvideo.ru/...` subscribing to `channel-chat:<id>` and `channel-info:<id>`. |
-| Donation Alerts | `token` (secret — masked in UI) | Socket.IO to `socket.donationalerts.ru:443`, emit `add-user`, listen on `donation`. No online count. |
+| Donation Alerts | `token` (secret — masked in UI) | Socket.IO to `socket.donationalerts.ru:443`, emit `add-user`, listen on `donation`. No online count. The only source that fills `Message.Sum` (`int64(amount)`, whole currency units) and splits the message into a `metainfo` item `(<amount_formatted> <currency>) ` + a `text` item — this is what feeds the auction. |
 
 Online counts are polled once per minute by each scraper's `watchOnline` loop, except VK Play Live (pushed over WS) and Donation Alerts (none). Several sources add small `time.Sleep` delays between reconnect attempts "чтобы не словить бан" (to avoid being rate-limited/banned).
 
@@ -289,6 +323,8 @@ Registered in `internal/container/container.go`:
 
 Job errors are logged via `AfterJobRunsWithError` listener.
 
+Not on the scheduler: `timer.Service` (its own 1 s `time.Ticker`, started in `New`) and `statistic.Service` (its own `time.Ticker` with the `Statistic.MinutesToWrite` interval, started in `init`).
+
 ## Configuration
 
 - File: `./config.json` (relative to the working directory). JSON key for logging is misspelled `"loging"` (kept intentionally).
@@ -296,7 +332,7 @@ Job errors are logged via `AfterJobRunsWithError` listener.
 - `internal/service/settings/conversion.go` maps JSON ⇄ `entity.Config` and validates (returns `app_errors.ErrInvalidConfig` on bad values).
 - `settings.Service.UpdateConfig([]entity.ConfigUpdateOption)` applies functional options, persists to disk, then updates the in-memory copy (mutex-protected). The UI edits config through this path.
 
-Schema (current version `1.3`):
+Schema (current version `1.5`):
 
 ```json
 {
@@ -315,13 +351,22 @@ Schema (current version `1.3`):
     "time_to_delete_message": "1h0m0s", // queue retention (Go duration)
     "show_user_count": true
   },
+  "auction": {
+    "show_auction_in_widget": true,                  // "Аук (MM:SS): (NN%) …" line in /widget.html
+    "seconds_to_switch_variants_in_widget": 60       // how long one variant stays on that line
+  },
+  "statistic": {
+    "use_statictic": true,                           // misspelled key, kept as is
+    "path": "./statistic.csv",
+    "minutes_to_write": 1
+  },
   "ui": {"lang": "en"},              // en | ru
   "port": 8081,
-  "version": "1.3"
+  "version": "1.5"
 }
 ```
 
-Defaults: `port 8081`, `time_to_hide_message 3m`, `time_to_delete_message 1h`, `lang en`, log level `INFO`. `show_user_count` and `main_style` are set during migration.
+Defaults: `port 8081`, `time_to_hide_message 3m`, `time_to_delete_message 1h`, `lang en`, log level `INFO`. `show_user_count`, `main_style`, `auction.*` and `statistic.*` are **not** in `defaultConfig` — they get their values from the migration chain (a fresh `config.json` is saved with an empty `version` and then run through `upgradeConfig()`, so every step applies to it).
 
 ### Config migration
 
@@ -330,22 +375,27 @@ Defaults: `port 8081`, `time_to_hide_message 3m`, `time_to_delete_message 1h`, `
 - `1.0 → 1.1`: add `ui.lang` (en)
 - `1.1 → 1.2`: add `view.main_style` (`simple_block`)
 - `1.2 → 1.3`: add `view.show_user_count` (true)
+- `1.3 → 1.4`: add `auction.seconds_to_switch_variants_in_widget` (60) and `auction.show_auction_in_widget` (true)
+- `1.4 → 1.5`: add `statistic` (`use_statictic` true, `path` `./statistic.csv`, `minutes_to_write` 1)
 
-When adding a field: add it to `entity.Config*` **and** to the `config` struct + `defaultConfig` in `datastruct.go`, plus `configFromJson`/`configToJson` in `conversion.go`, then add a migration step and bump `currentVersion`.
+When adding a field: add it to `entity.Config*` **and** to the `config` struct in `datastruct.go`, plus `configFromJson`/`configToJson` in `conversion.go`, then add a migration step (this is where the default lives) and bump `currentVersion`.
 
 ## UI (Fyne)
 
-Three tabs in `internal/ui/`:
+Four tabs in `internal/ui/`:
 
-1. **Connections** (`main_window_connections.go`) — per-source toggle button + key entry (Donation Alerts key is a password field via `Source.KeyIsSecret()`), plus links to the OBS widget (`messages.html`), the mobile message panel (`messages_app.html?for_last=1h`), the poll widget, and the repo.
+1. **Connections** (`main_window_connections.go`) — per-source toggle button + key entry (Donation Alerts key is a password field via `Source.KeyIsSecret()`), plus links to the OBS widget (`messages.html`), the mobile message panel (`messages_app.html?for_last=1h`), the poll widget, the auction page (`auction_app.html`), and the repo.
 2. **CSS** (`main_window_css.go`) — custom CSS editor (`View.CssStyle`), main-style picker (`simple_block` / `simple_no_bg`), and a "send test message" button (injects one fake message per source via `send_test_messages.UseCase`).
-3. **Settings** (`main_window_settings.go`) — time-to-hide (seconds), time-to-delete (minutes), port, language, show-online checkbox, and app version + update button.
+3. **Settings** (`main_window_settings.go`) — time-to-hide (seconds), time-to-delete (minutes), port, language, show-online checkbox, the two auction-in-widget fields (checkbox + seconds entry), and app version + update button.
+4. **Statistic** (`getSettingsStaticticTabContent` in `main_window_settings.go`) — "Писать статистику" checkbox, "Путь к статистике" entry and "Период статистики (мин.)" entry. The first two take effect only after a restart (see [Statistic](#statistic)); an invalid number in the minutes field is logged as a warning and the field reverts.
+
+Numeric entries on Settings/Statistic persist on every `OnChanged` keystroke via `configStorage.UpdateConfig`; tab captions and labels come from `language_provider` (new constants: `SETTINGS_STATISTIC_TAB`, `AUCTION`, `AUCTION_SHOW_IN_BOTTOM`, `AUCTION_SECOND_TO_CHANGE`, `SETTINGS_STATISTIC_USE`, `SETTINGS_STATISTIC_PATH`, `SETTINGS_STATISTIC_MINUTES_TO_WRITE`).
 
 The version display and the check-for-updates / update flow are described in [App update](#app-update-self-update).
 
 ## App update (self-update)
 
-- Current version is the hardcoded const `appVerssion` in `internal/service/settings/datastruct.go`. For release builds (the only path that uses the GitHub self-update) it is a semantic version like `1.3.1`; a commit hash is used only as a placeholder for intermediate/unreleased builds. `configFromJson` in `conversion.go` copies it into `entity.Config.AppVersion`, so it is **not** persisted in `config.json` and not written back by `configToJson`.
+- Current version is the hardcoded const `appVerssion` in `internal/service/settings/datastruct.go`. For release builds (the only path that uses the GitHub self-update) it is a tag-like version, currently `v1.3.2` — bump it when tagging a release, otherwise the self-update offers the same version; a commit hash is used only as a placeholder for intermediate/unreleased builds. `configFromJson` in `conversion.go` copies it into `entity.Config.AppVersion`, so it is **not** persisted in `config.json` and not written back by `configToJson`.
 - `internal/infra/clients/github.Client.LatestVersion(ctx)` does `GET https://api.github.com/repos/PlayingPossumHiss/possum_chat/releases` (1 s timeout) and returns the newest release as `entity.SourceVersion{Version: tag_name, DownloadURL: browser_download_url}`, where `DownloadURL` is the `possum_chat.tar.gz` asset. Returns `(nil, nil)` when there are no releases or no `possum_chat.tar.gz` asset.
 - `internal/service/app_updater.Service` wraps a `GithubClient` interface (`interfaces.go`):
   - `LatestVersion(ctx)` → delegates to the client.
@@ -361,6 +411,7 @@ The version display and the check-for-updates / update flow are described in [Ap
 - **`config.json` is gitignored** and auto-generated on first run with defaults; edits in the repo copy are not tracked. The JSON key for logging is misspelled `"loging"` (kept intentionally).
 - **Config migration**: new fields go through `upgradeConfig()` (see above), not just `entity`.
 - **Port & language changes require an app restart**; after a CSS/style change, refresh the browser tab.
+- **Statistic settings require an app restart** (`path`, `use_statictic` and the ticker period are read once in `statistic.New`). `minutes_to_write = 0` with statistics enabled panics on `time.NewTicker(0)` at startup, and the statistic CSV is **wiped on every start** — copy it before restarting if you need the history.
 - **Widget needs internet** for Vue 2 (loaded from jsdelivr CDN).
 - **Self-update needs internet** (GitHub API + archive download) and overwrites the running `possum_chat` binary and `static/` in place; the operator must restart the app afterwards.
 - **Strict lint**: `.golangci.yml` (v2) enables a large linter set, including `mnd` (magic numbers). Magic numbers need a `//nolint` comment (see `internal/service/settings/datastruct.go`). `testpackage` requires external test packages; `paralleltest`/`tparallel` require `t.Parallel()`.
