@@ -12,7 +12,7 @@ const (
 
 var currentVersion = "1.5"
 
-const appVerssion = "v1.3.2"
+const appVerssion = "v1.3.3"
 
 type config struct {
 	Connections configConnections `json:"connections"`
